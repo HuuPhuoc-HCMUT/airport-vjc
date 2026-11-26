@@ -1,0 +1,23 @@
+# Local SQL Server for VJ TurnSync.  Start: docker compose up -d   Stop: docker compose down
+# ACCEPT_EULA=Y means you accept the SQL Server licence terms (Developer edition here, for development only).
+services:
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64 # no arm64 image; Apple Silicon runs it through emulation
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${TURNSYNC_DB_PASSWORD:-TurnSync_Dev1!}
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  mssql-data:
