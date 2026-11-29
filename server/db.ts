@@ -1,9 +1,9 @@
 import { execute, select } from "./sql";
 import { requireRole, type SessionUser } from "./session";
 import {
-  LOGIN_LOCK_MS, LOGIN_MAX_FAILS, MASS, POOL, ROLES, buildMessages, hashPassword, randomHex, signatureHash, validPassword, validUsername,
+  LOGIN_LOCK_MS, LOGIN_MAX_FAILS, MASS, POOL, ROLES, TASKS, buildMessages, hashPassword, randomHex, signatureHash, validPassword, validUsername, verifySignature,
   type DelayRow, type FlightRow, type Milestone, type Move, type Resource, type Booking, type Role,
-} from "./logic";
+} from "../src/logic";
 
 export type Loadsheet = {
   id: number; flight_id: number; version: number; figures: string; zfw: number; tow: number; notoc: string;
@@ -16,6 +16,7 @@ export type Flight = FlightRow & {
   loadsheet: Loadsheet | null; // latest version
 };
 
+const label = (key: string) => TASKS.find((t) => t.key === key)?.label ?? key;
 const clock = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
 
 async function audit(actor: string, action: string, flightId: number | null, detail: string, at = Date.now()) {
@@ -23,8 +24,14 @@ async function audit(actor: string, action: string, flightId: number | null, det
 }
 
 export type AuditEntry = { id: number; at: number; actor: string; action: string; detail: string };
-export const listAudit = (limit = 200) =>
-  select<AuditEntry>(`SELECT TOP ${Math.floor(limit)} id, [at], actor, action, detail FROM audit_log ORDER BY id DESC`);
+export const listAudit = (limit = 200) => {
+  requireRole("user_manage"); // the audit trail is admin-only
+  return select<AuditEntry>(`SELECT TOP ${Math.floor(limit)} id, [at], actor, action, detail FROM audit_log ORDER BY id DESC`);
+};
+
+// What happened to one flight, newest first (Turnaround Control timeline).
+export const flightTimeline = (flightId: number) =>
+  select<AuditEntry>("SELECT TOP 12 id, [at], actor, action, detail FROM audit_log WHERE flight_id=$1 ORDER BY id DESC", [flightId]);
 
 // ---- flights and milestones (FR1, FR2) ----
 
@@ -78,7 +85,7 @@ export async function startTask(f: Flight, task: string, at: number) {
      WHEN NOT MATCHED THEN INSERT (flight_id, task, started_at) VALUES (s.flight_id, s.task, $3);`,
     [f.id, task, at],
   );
-  await audit(actor, "task_start", f.id, `${f.flight_no} ${task} started ${clock(at)}`, at);
+  await audit(actor, "task_start", f.id, `${f.flight_no} ${label(task)} started ${clock(at)}`, at);
 }
 
 export async function finishTask(f: Flight, task: string, at: number) {
@@ -89,7 +96,7 @@ export async function finishTask(f: Flight, task: string, at: number) {
      WHEN NOT MATCHED THEN INSERT (flight_id, task, started_at, finished_at) VALUES (s.flight_id, s.task, $3, $3);`,
     [f.id, task, at],
   );
-  await audit(actor, "task_finish", f.id, `${f.flight_no} ${task} finished ${clock(at)}`, at);
+  await audit(actor, "task_finish", f.id, `${f.flight_no} ${label(task)} finished ${clock(at)}`, at);
 }
 
 export async function clearFlights() {
@@ -156,6 +163,9 @@ export const listMessages = () =>
   select<MessageRow>("SELECT TOP 40 m.id, m.type, m.body, m.created_at, f.flight_no FROM messages m JOIN flights f ON f.id = m.flight_id ORDER BY m.id DESC");
 
 // ---- eLoadsheet (FR5) and captain signature (FR6) ----
+
+// Recomputed on the server so a browser without Web Crypto (plain http on a LAN) can still show the result.
+export const loadsheetValid = async (f: Flight) => f.loadsheet?.status === "signed" ? verifySignature({ flight_no: f.flight_no, ...f.loadsheet }) : null;
 
 export const listLoadsheets = (flightId: number) =>
   select<Loadsheet>("SELECT * FROM loadsheets WHERE flight_id=$1 ORDER BY version DESC", [flightId]);
@@ -297,6 +307,7 @@ export async function login(kind: "admin" | "staff", username: string, password:
 }
 
 export async function systemStats() {
+  requireRole("user_manage");
   const [r] = await select<Record<string, number | string>>(
     `SELECT (SELECT COUNT(*) FROM flights WHERE off_block IS NULL) AS flights_active, (SELECT COUNT(*) FROM flights WHERE off_block IS NOT NULL) AS flights_departed,
             (SELECT COUNT(*) FROM users WHERE active=1) AS users_active, (SELECT COUNT(*) FROM users WHERE active=0) AS users_disabled,

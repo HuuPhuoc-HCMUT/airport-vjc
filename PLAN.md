@@ -57,3 +57,7 @@ Vietnamese UI (the user chose English), real integrations with OCC/DCS/AMOS/A-CD
 1. `node --test --experimental-strip-types src/logic.test.ts` passes.
 2. `pnpm tauri dev`: run that stage's demo steps and check them with screenshots.
 3. After Stage 4: `pnpm tauri build` produces a macOS .app, and README.md holds the full demo script (OCC delays an inbound → Control sees the risk and a GSE clash → Ramp taps → a late task turns red → TOBT confirmed → A-CDM keeps the TSAT → eLoadsheet signed → late off-block with a delay code → MVT/LDM in the outbox → delay report).
+
+## Web port (later change)
+
+The app is now a web app: `server/` (Node, `mssql`) holds the SQL, sessions, role checks and the TOBT engine; the browser calls `/api/<name>`. Tauri is only a desktop window around the same UI. References above to `src-tauri/src/db.rs`, `src/db.ts` and `src-tauri/migrations` now mean `server/sql.ts`, `server/db.ts` and `server/migrations`. UI follows the "VJ TurnSync demo prototype" PDF.

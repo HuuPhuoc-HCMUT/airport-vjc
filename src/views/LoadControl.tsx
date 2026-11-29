@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { A321, MASS, MIN, calcLoadsheet } from "../logic";
-import { sendLoadsheet, listLoadsheets, type Flight, type Loadsheet } from "../db";
+import type { Flight, Loadsheet } from "../../server/db";
+import { api } from "../api";
 import Split from "./Split";
 import { Meter } from "./widgets";
-import { hhmm, type ViewProps } from "./util";
+import { errText, hhmm, title, type ViewProps } from "./util";
 
 const FIELDS = [["adult", "Adults"], ["child", "Children"], ["infant", "Infants"], ["bags", "Bags (ramp count)"]] as const;
 
@@ -14,7 +15,7 @@ function Form({ f, refresh }: { f: Flight; refresh: () => Promise<void> }) {
   const [history, setHistory] = useState<Loadsheet[]>([]);
   const [err, setErr] = useState("");
   const live = f.loadsheet;
-  useEffect(() => { listLoadsheets(f.id).then(setHistory).catch(() => {}); }, [f.id, live?.version, live?.status]);
+  useEffect(() => { api.listLoadsheets(f.id).then(setHistory).catch(() => {}); }, [f.id, live?.version, live?.status]);
 
   const n = (x: string | number) => (x === "" ? NaN : Number(x));
   const figures = {
@@ -26,15 +27,15 @@ function Form({ f, refresh }: { f: Flight; refresh: () => Promise<void> }) {
   const canSend = calc.ok && notoc.trim() !== "";
 
   async function send() {
-    try { await sendLoadsheet(f, JSON.stringify(figures), calc.zfw, calc.tow, notoc.trim()); setErr(""); await refresh(); }
-    catch (e) { setErr(String(e)); }
+    try { await api.sendLoadsheet(f.id, { ...figures, bag_kg: v.bag_kg === "" ? null : figures.bag_kg }, notoc.trim()); setErr(""); await refresh(); }
+    catch (e) { setErr(errText(e)); }
   }
 
   return (
     <>
-      <h2>{f.flight_no} · {f.route} · {f.reg} · STD {hhmm(f.std)}</h2>
+      <h2>{title(f)} · {f.reg} · STD {hhmm(f.std)}</h2>
       <div className="cols">
-        <div className="panel">
+        <div className="card">
           <h3>Figures</h3>
           <div className="form">
             {FIELDS.map(([k, label]) => (
@@ -45,7 +46,7 @@ function Form({ f, refresh }: { f: Flight; refresh: () => Promise<void> }) {
             <label className="wide">NOTOC<input maxLength={500} value={notoc} onChange={(e) => setNotoc(e.target.value)} /></label>
           </div>
         </div>
-        <div className="panel">
+        <div className="card">
           <h3>Result</h3>
           <Meter label="ZFW" value={calc.zfw} max={A321.mzfw} />
           <Meter label="TOW" value={calc.tow} max={A321.mtow} />
@@ -56,7 +57,7 @@ function Form({ f, refresh }: { f: Flight; refresh: () => Promise<void> }) {
           <button className="big go" disabled={!canSend} onClick={send}>Send to captain's EFB</button>
         </div>
       </div>
-      <div className="panel">
+      <div className="card">
         <h3>Versions</h3>
         <table>
           <thead><tr><th>Version</th><th>Sent</th><th>ZFW</th><th>TOW</th><th>Status</th></tr></thead>
@@ -78,7 +79,7 @@ export default function LoadControl({ flights, now, refresh }: ViewProps) {
   const [id, setId] = useState<number | null>(null);
   const f = active.find((x) => x.id === id) ?? null;
   return (
-    <Split items={active} id={f?.id ?? null} onPick={setId} sub={(x) => (x.loadsheet ? `v${x.loadsheet.version} ${x.loadsheet.status}` : "no loadsheet")}>
+    <Split title="Loadsheets" items={active} id={f?.id ?? null} onPick={setId} now={now} card={(x) => ({ sub: x.loadsheet ? `v${x.loadsheet.version} ${x.loadsheet.status}` : "no loadsheet" })}>
       {f && <Form key={f.id} f={f} refresh={refresh} />}
     </Split>
   );

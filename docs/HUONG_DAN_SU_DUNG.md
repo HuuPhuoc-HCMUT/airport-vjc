@@ -2,7 +2,7 @@
 
 VJ TurnSync là hệ thống theo dõi **quay đầu máy bay (aircraft turnaround)** tại sân bay: từ lúc máy bay vào vị trí đỗ (on-block) đến lúc đẩy lùi rời vị trí (off-block). Mọi người cùng làm việc trên một bản ghi số thay cho phiếu giấy và liên lạc bằng bộ đàm.
 
-Tài liệu này nói mỗi vai trò làm gì và cần thao tác gì. Cách cài đặt và chạy xem [README.md](../README.md).
+Tài liệu này nói mỗi vai trò làm gì và cần thao tác gì. Cách cài đặt và chạy xem [README.md](../README.md). Ứng dụng chạy trong trình duyệt (địa chỉ do quản trị viên cấp, ví dụ `http://localhost:8080`); bản desktop chỉ là cửa sổ bọc cùng giao diện. Đăng nhập được giữ khi tải lại trang (tối đa 12 giờ).
 
 ## 1. Đăng nhập
 
@@ -38,13 +38,13 @@ Mỗi vai trò chỉ ghi được dữ liệu thuộc phần việc của mình.
 
 ## 3. Ramp (nhân viên sân đỗ)
 
-Màn hình có hai cột. **Cột trái** là danh sách chuyến bay: ô tìm kiếm (theo số hiệu, tuyến, số đăng ký, stand) và nút đồng bộ. Dữ liệu tự đồng bộ **mỗi 10 giây**, bấm nút đồng bộ để cập nhật ngay. **Cột phải** là công việc của chuyến đang chọn. Trên điện thoại, danh sách hiện trước, chọn chuyến thì hiện công việc, mũi tên ở trên cùng để quay lại.
+Màn hình có hai cột. **Cột trái** là danh sách thẻ chuyến bay (kèm bước tiếp theo và giờ kế hoạch): ô tìm kiếm (theo số hiệu, tuyến, số đăng ký, stand) và nút đồng bộ. Góc phải thanh trên hiện **Online/Offline**. Dữ liệu tự đồng bộ **mỗi 10 giây**, bấm nút đồng bộ để cập nhật ngay. **Cột phải** là công việc của chuyến đang chọn. Trên điện thoại, danh sách hiện trước, chọn chuyến thì hiện công việc, mũi tên ở trên cùng để quay lại.
 
 Mỗi chuyến trong danh sách ghi trạng thái: `Inbound · STA 09:10` (chưa đến), hoặc `T+12 · 2 late` (đã đỗ được 12 phút, 2 việc trễ).
 
-**Thao tác cho một chuyến:**
+**Thao tác cho một chuyến:** thẻ **Next milestone** là nút xanh lớn cho sự kiện kế tiếp theo kế hoạch (On-block, rồi Start/Finish từng việc, cuối cùng Off-block). Bên dưới là **Turnaround checklist**; sự kiện làm không theo thứ tự thì bấm **Record** ở dòng đó. Thẻ vàng báo việc quá giờ. Giờ ghi lấy từ đồng hồ server.
 
-1. **Chọn chuyến.** Máy bay vừa vào vị trí đỗ thì bấm **On-block**. Thời điểm bấm được ghi lại.
+1. **Chọn chuyến.** Máy bay vừa vào vị trí đỗ thì bấm **On-block** (nút Next milestone). Thời điểm bấm được ghi lại.
 2. Với mỗi việc trong danh sách (chèn bánh và nối điện, xuống khách, dỡ hành lý, tiếp nhiên liệu, nước và chất thải, suất ăn, dọn cabin, xếp hành lý, lên khách, kiểm tra cuối và đóng cửa, tháo thiết bị):
    - bấm **Start** khi bắt đầu,
    - bấm **Finish** khi xong.
@@ -101,7 +101,7 @@ Bạn ký bằng **chính tài khoản đang đăng nhập**, không nhập tên
 
 ## 6. Turnaround Control (bàn điều phối)
 
-Màn hình này chỉ để theo dõi và quyết định, cập nhật **mỗi giây**.
+Bố cục như Ops Hub: **cột trái** là danh sách chuyến chia nhóm **At risk** (việc trễ, TOBT chờ xác nhận, cửa 30 phút) và **On track**; **bên phải** là chi tiết chuyến đang chọn: thanh giai đoạn (Arrival, Servicing, Load & board, Pushback), tab Summary / Tasks & GSE / Documents, Up next, Timeline, vòng TOBT prediction và biểu đồ Gantt Task progress. Nút **Confirm TOBT** ở thanh công cụ. Màn hình cập nhật **mỗi giây**.
 
 **Dải số liệu ở trên cùng:**
 

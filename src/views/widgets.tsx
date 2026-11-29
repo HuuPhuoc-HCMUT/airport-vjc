@@ -15,3 +15,14 @@ export function Meter({ label, value, max, unit = "kg" }: { label: string; value
     </div>
   );
 }
+
+// Left menu (a row of tabs on a phone) for screens with several sections.
+export function Rail<T extends string>({ items, value, onPick }: { items: [T, string][]; value: T; onPick: (v: T) => void }) {
+  return (
+    <nav className="rail" role="tablist">
+      {items.map(([k, label]) => (
+        <button key={k} role="tab" aria-selected={k === value} className={k === value ? "on" : ""} onClick={() => onPick(k)}>{label}</button>
+      ))}
+    </nav>
+  );
+}

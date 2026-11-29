@@ -1,23 +1,24 @@
 # VJ TurnSync: hướng dẫn cho người mới (và cho Claude Code)
 
-Ứng dụng desktop theo dõi **quay đầu máy bay** (turnaround) tại sân bay, làm theo báo cáo "Strategic Information Systems Analysis – Vietjet" (mục 4 và 5). Nhiều vai trò (Ramp, Load Control, Captain EFB, Turnaround Control, OCC, Admin) cùng làm việc trên một bản ghi số thay cho phiếu giấy và bộ đàm.
+Ứng dụng web (có thêm vỏ desktop Tauri) theo dõi **quay đầu máy bay** (turnaround) tại sân bay, làm theo báo cáo "Strategic Information Systems Analysis – Vietjet" (mục 4 và 5). Nhiều vai trò (Ramp, Load Control, Captain EFB, Turnaround Control, OCC, Admin) cùng làm việc trên một bản ghi số thay cho phiếu giấy và bộ đàm.
 
 Đọc thêm: [README.md](README.md) (chạy nhanh), [docs/HUONG_DAN_SU_DUNG.md](docs/HUONG_DAN_SU_DUNG.md) (mỗi vai trò làm gì, từng thao tác), [PLAN.md](PLAN.md) (kế hoạch theo giai đoạn và trạng thái).
 
 ## Công nghệ
 
-- **Tauri 2** (Rust) + **React 19** + **TypeScript** + Vite, quản lý gói bằng **pnpm**.
-- **SQL Server 2022** chạy bằng Docker. Rust truy cập qua `tiberius` (bản `rustls`), frontend gọi hai lệnh chung `db_select` / `db_execute`.
-- Không dùng thư viện UI, state hay test nào. Test chạy bằng `node --test` và `cargo test`.
+- **React 19** + **TypeScript** + Vite, quản lý gói bằng **pnpm**; **server Node** (`server/`, gói `mssql`) giữ toàn bộ SQL, phiên đăng nhập, kiểm tra quyền và engine TOBT. Trình duyệt chỉ gọi `POST /api/<tên>` (`src/api.ts`).
+- **SQL Server 2022** chạy bằng Docker.
+- **Tauri 2** chỉ còn là cửa sổ desktop bọc giao diện web (không có SQL trong Rust), trỏ tới cùng server.
+- Không dùng thư viện UI, state hay test nào. Test chạy bằng `node --test` (`pnpm test`).
 
 ## Bắt đầu nhanh
 
-Cần: **Rust** (`brew install rust` trên macOS), **Node 22** + **pnpm**, **Docker**. Trên macOS cần thêm Xcode Command Line Tools.
+Cần: **Node 22** + **pnpm**, **Docker**. Chỉ bản desktop mới cần thêm **Rust** (`brew install rust`) và Xcode Command Line Tools.
 
 ```bash
 docker compose up -d      # SQL Server tại localhost:1433, lần đầu khoảng 1 phút (healthcheck)
 pnpm install
-pnpm tauri dev            # mở app, tự tạo database `turnsync` và chạy migration
+pnpm dev                  # web + API tại http://localhost:1420, tự tạo database `turnsync` và chạy migration
 ```
 
 Lần đầu mở app:
@@ -36,17 +37,18 @@ Lần đầu mở app:
 | `TURNSYNC_DB_USER` / `TURNSYNC_DB_PASSWORD` | `sa` / `TurnSync_Dev1!` (chỉ để dev, đổi ở mọi nơi khác) |
 | `TURNSYNC_DB_NAME` | `turnsync` |
 
-Rust còn đọc `db.json` trong thư mục cấu hình của app (thứ tự ưu tiên: mặc định < `db.json` < biến môi trường). Hai lệnh `db_config_get` / `db_config_set` đã có nhưng **chưa có màn hình nào dùng** (xem "Còn dang dở").
+Biến môi trường do **server Node** đọc (`server/sql.ts`). `TZ` mặc định `Asia/Ho_Chi_Minh` (giờ CSV và nhật ký).
 
 ## Lệnh thường dùng
 
 | Việc | Lệnh |
 |---|---|
-| Chạy app (dev) | `pnpm tauri dev` |
+| Chạy web (dev) | `pnpm dev` |
+| Build + chạy production | `pnpm build && pnpm start` (cổng 8080) |
+| Cửa sổ desktop (tùy chọn) | `pnpm tauri dev` |
 | Kiểm tra kiểu TypeScript | `pnpm exec tsc --noEmit` |
-| Test logic (không cần database) | `node --test --experimental-strip-types src/logic.test.ts` |
-| Test Rust | `cd src-tauri && cargo test` |
-| Build bản cài đặt | `pnpm tauri build` (đầu ra ở `src-tauri/target/release/bundle/`) |
+| Test (không cần database) | `pnpm test` |
+| Build bản cài đặt desktop | `pnpm tauri build --config '{"build":{"frontendDist":"https://URL-server"}}'` |
 | Mở SQL trên container | `docker exec -it airport-mis-mssql-1 /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'TurnSync_Dev1!' -d turnsync` |
 | Dừng database (giữ dữ liệu) | `docker compose down` |
 
@@ -56,20 +58,23 @@ Rust còn đọc `db.json` trong thư mục cấu hình của app (thứ tự ư
 
 ```
 src/
-  logic.ts          mọi quy tắc nghiệp vụ dạng hàm thuần (TOBT, loadsheet, quyền, xung đột nguồn lực, tin IATA, CSV…)
+  logic.ts          mọi quy tắc nghiệp vụ dạng hàm thuần (TOBT, loadsheet, quyền, xung đột nguồn lực, tin IATA, CSV, chặng, checklist Ramp…)
   logic.test.ts     test cho logic.ts (không nằm trong tsc, chạy bằng node)
-  db.ts             toàn bộ câu SQL (T-SQL) và kiểm tra quyền + ghi nhật ký cho mỗi lần ghi
-  sql.ts            bọc hai lệnh Tauri db_select / db_execute
-  session.ts        người dùng đang đăng nhập, requireRole(), asSystem()
-  engine.ts         vòng tính TOBT tự động và phân bổ nhân sự/thiết bị
-  seed.ts           dữ liệu mẫu
-  App.tsx           khung ứng dụng, vòng làm mới dữ liệu, chọn màn hình theo vai trò
-  views/            Auth, Admin, Ramp, Control, LoadControl, Captain, Occ + Split (bố cục danh sách/chi tiết), widgets
+  api.ts            gọi `/api/<tên>` (kiểu lấy từ server/api.ts)
+  App.tsx           khung ứng dụng (thanh trên), phiên đăng nhập, vòng làm mới (`api.poll`), chọn màn hình theo vai trò
+  views/            Auth, Admin, Ramp, Control, LoadControl, Captain, Occ + Split (danh sách thẻ chuyến/chi tiết), widgets (Kpi, Meter, Rail)
   Logo.tsx, icons.tsx, App.css
-src-tauri/
-  src/db.rs         kết nối SQL Server, chạy migration, cấu hình kết nối
-  src/lib.rs        đăng ký lệnh Tauri
+server/
+  api.ts            bảng RPC: kiểm tra đối số, nạp chuyến theo id, giờ lấy từ đồng hồ server
+  http.ts           POST /api/<tên>, cookie phiên (HttpOnly, SameSite=Strict), kiểm tra tài khoản mỗi request
+  main.ts           bản production: phục vụ dist/ và /api
+  db.ts             toàn bộ câu SQL (T-SQL) và kiểm tra quyền + ghi nhật ký cho mỗi lần ghi
+  sql.ts            kết nối SQL Server (mssql), chạy migration
+  session.ts        người dùng của request hiện tại (AsyncLocalStorage), requireRole(), asSystem()
+  engine.ts         vòng tính TOBT tự động và phân bổ nhân sự/thiết bị (chạy trong `poll`)
+  seed.ts           dữ liệu mẫu
   migrations/       001_initial.sql, 002_users.sql …
+src-tauri/          vỏ desktop Tauri (không có logic)
 docker-compose.yml  SQL Server cho dev
 public/logo*.svg, assets/app-icon.png   logo và nguồn của icon ứng dụng
 docs/               hướng dẫn sử dụng
@@ -77,27 +82,27 @@ docs/               hướng dẫn sử dụng
 
 ## Cách dữ liệu đi qua hệ thống
 
-1. Màn hình gọi hàm trong `db.ts` → `sql.ts` → lệnh Tauri → `db.rs` → SQL Server (một kết nối dùng chung, tự nối lại khi lỗi).
-2. `App.tsx` làm mới dữ liệu **mỗi giây** (màn Ramp: **10 giây**, hoặc khi bấm nút đồng bộ). Mỗi lần làm mới chạy `runEngine` (`engine.ts`): tính lại TOBT cho các chuyến đang hoạt động (đổi 2–5 phút thì tự gửi, trên 5 phút chờ Turnaround Control xác nhận) và phân bổ nhân sự/thiết bị cho chuyến mới.
+1. Màn hình gọi `api.<tên>(…)` (`src/api.ts`) → `POST /api/<tên>` → `server/http.ts` (phiên) → `server/api.ts` (kiểm tra đối số) → `server/db.ts` (quyền + SQL) → SQL Server. Giờ ghi nhận lấy từ đồng hồ server.
+2. `App.tsx` gọi `api.poll()` **mỗi giây** (màn Ramp: **10 giây**, hoặc khi bấm nút đồng bộ). Mỗi lần `poll` chạy `runEngine` (`server/engine.ts`) trên server: tính lại TOBT cho các chuyến đang hoạt động (đổi 2–5 phút thì tự gửi, trên 5 phút chờ Turnaround Control xác nhận) và phân bổ nhân sự/thiết bị cho chuyến mới.
 3. Nguồn dữ liệu hiện có: OCC nhập CSV hoặc sửa tay, Ramp/Load Control/Captain thao tác trên màn hình, còn A-CDM, DCS, OCC, AMOS đều **mô phỏng**. Chưa có tích hợp hệ thống thật.
 
 ## Quy ước khi viết code
 
-- **Quy tắc nghiệp vụ nằm trong `src/logic.ts`** dưới dạng hàm thuần, kèm test trong `logic.test.ts`. Không đặt quy tắc trong component.
-- **SQL:** T-SQL, tham số dạng `$1, $2…` (Rust đổi thành `@P1…`). Không nối chuỗi với dữ liệu người dùng. Thời gian là epoch mili giây (`BIGINT`). Cột `at` phải viết `[at]`.
-- **Đổi schema:** thêm file `src-tauri/migrations/00N_*.sql` và một dòng trong `MIGRATIONS` ở `db.rs`. Không sửa file migration đã chạy.
-- **Mỗi hàm ghi trong `db.ts`** bắt đầu bằng `requireRole("<hành động>")` và kết thúc bằng một dòng `audit(...)`. Quyền của từng vai trò nằm ở `PERMS` trong `logic.ts`. Việc do chính app làm (seed, engine) chạy trong `asSystem(...)`.
-- **Thêm vai trò mới:** thêm vào `ROLES`, `PERMS` (và `Action` nếu cần) trong `logic.ts`, thêm màn hình vào `VIEWS` ở `App.tsx`.
+- **Quy tắc nghiệp vụ nằm trong `src/logic.ts`** (dùng chung cho server và giao diện) dưới dạng hàm thuần, kèm test trong `logic.test.ts`. Không đặt quy tắc trong component.
+- **SQL:** chỉ nằm ở `server/db.ts`, T-SQL, tham số dạng `$1, $2…` (`server/sql.ts` đổi thành `@P1…`). Mỗi hàm mới trong `server/api.ts` phải kiểm tra đối số (dữ liệu từ mạng) và chỉ hàm trong `PUBLIC` mới gọi được khi chưa đăng nhập. Không nối chuỗi với dữ liệu người dùng. Thời gian là epoch mili giây (`BIGINT`). Cột `at` phải viết `[at]`.
+- **Đổi schema:** thêm file `server/migrations/00N_*.sql` (tự được nạp theo tên file). Không sửa file migration đã chạy.
+- **Mỗi hàm ghi trong `server/db.ts`** bắt đầu bằng `requireRole("<hành động>")` và kết thúc bằng một dòng `audit(...)`. Quyền của từng vai trò nằm ở `PERMS` trong `logic.ts`. Việc do chính app làm (seed, engine) chạy trong `asSystem(...)`.
+- **Thêm vai trò mới:** thêm vào `ROLES`, `PERMS` (và `Action` nếu cần) trong `logic.ts`, thêm màn hình vào `VIEWS` và `AREA` ở `App.tsx`.
 - **Thứ tự ghi có chủ đích** (xem comment trong `sendLoadsheet`, `recordDeparture`, `sendTobt`): bước idempotent đi trước để lỗi giữa chừng chỉ cần thử lại, không mất dữ liệu. Giữ nguyên khi sửa.
-- **Giao diện:** nhãn tiếng Anh. Màu dùng biến CSS ở đầu `App.css` (hỗ trợ sáng/tối). Biểu tượng là SVG nội tuyến trong `icons.tsx`. Màn hình theo chuyến bay dùng `views/Split.tsx`. Thanh đầu trang chỉ có logo và các nút biểu tượng.
-- **Giới hạn đã biết** được đánh dấu bằng comment `shortcut: <giới hạn>, <khi nào nâng cấp>`. Tìm bằng `grep -rn "shortcut:" src src-tauri/src`.
+- **Giao diện:** nhãn tiếng Anh, theo bản prototype "VJ TurnSync demo prototype" (thanh trên navy, thẻ trắng, xanh dương). Màu dùng biến CSS ở đầu `App.css` (sáng/tối). Biểu tượng là SVG nội tuyến trong `icons.tsx`. Màn hình theo chuyến bay dùng `views/Split.tsx`; màn nhiều mục (OCC, Admin) dùng `Rail`.
+- **Giới hạn đã biết** được đánh dấu bằng comment `shortcut: <giới hạn>, <khi nào nâng cấp>`. Tìm bằng `grep -rn "shortcut:" src server`.
 
 ## Trước khi tạo PR
 
 ```bash
 pnpm exec tsc --noEmit
-node --test --experimental-strip-types src/logic.test.ts
-(cd src-tauri && cargo test)
+pnpm test
+pnpm build
 ```
 
 Nếu đổi SQL hoặc giao diện, chạy thật `docker compose up -d` + `pnpm tauri dev` và thao tác thử. Test logic không kiểm tra được câu SQL và bố cục.
@@ -105,18 +110,18 @@ Nếu đổi SQL hoặc giao diện, chạy thật `docker compose up -d` + `pnp
 ## Còn dang dở và giới hạn đã biết
 
 - **Giai đoạn 1–4 (FR1–FR9) xong**, giai đoạn 5 (FR10: ngoại tuyến, nhiều thiết bị) chưa quyết định, xem `PLAN.md`.
-- **Hỗ trợ iOS/Android đang làm dở.** Rust đã có cấu hình kết nối lúc chạy (`db_config_get/set`, mặc định host Android là `10.0.2.2`). Chưa làm: màn hình "Server settings" trong app, CSS cho vùng an toàn của điện thoại, `tauri ios init` / `tauri android init`. Máy phát triển còn thiếu `rustup` (cần cho target iOS/Android), Android SDK/NDK và CocoaPods.
-- **Mỗi app nối thẳng vào SQL Server**, nên thông tin đăng nhập database nằm trên mọi máy. Khi triển khai thật cần thêm máy chủ API ở giữa.
+- **Không có app iOS/Android:** điện thoại/máy tính bảng dùng trình duyệt (mở địa chỉ server, nên dùng HTTPS).
+- **Phiên đăng nhập nằm trong bộ nhớ server** (restart là đăng xuất hết; chạy nhiều instance cần bảng sessions). Chưa có giới hạn tần suất theo IP.
+- **Chưa làm so với prototype:** Undo, "Simulate no signal" (hàng đợi ngoại tuyến), Play/+1 min, MACTOW/trim, NOTOC có cấu trúc, Query Load Control, các menu Stands/GSE fleet/Staff roster.
 - Chưa có chức năng đặt lại mật khẩu (nhờ admin tạo tài khoản mới).
-- Mới build và chạy thử trên macOS Apple Silicon. Windows và Linux chưa thử (chú ý Web Crypto cho đăng nhập và chữ ký số).
+- Mới build và chạy thử trên macOS Apple Silicon. Windows và Linux chưa thử. Chữ ký loadsheet và mật khẩu băm trên server nên không cần HTTPS cho Web Crypto ở trình duyệt.
 - Giao diện đã xem qua bản xem thử trên trình duyệt với dữ liệu giả, chưa có kiểm thử giao diện tự động.
 
 ## Lỗi hay gặp
 
 | Hiện tượng | Cách xử lý |
 |---|---|
-| Banner "Cannot reach SQL Server…" | Chạy `docker compose up -d`, đợi healthcheck. |
+| Banner báo không nối được SQL Server | Chạy `docker compose up -d`, đợi healthcheck. |
 | Đổi icon nhưng app vẫn hiện icon cũ | Cargo không tự biên dịch lại khi chỉ đổi icon: `touch src-tauri/src/lib.rs` rồi chạy lại. Dock macOS còn lưu đệm: `killall Dock`. |
-| Lỗi TLS khi nối SQL Server trên macOS | Dùng `tiberius` với `rustls` (đã cấu hình). Bản `native-tls` lỗi bắt tay TLS. |
 | Cổng 1420 bị chiếm | Một `vite` cũ còn chạy: `pkill -f vite`. |
 | Không thấy chuyến bay nào | Dữ liệu mẫu nạp khi staff đăng nhập lần đầu, hoặc OCC → "Reset demo data" (xóa hết chuyến bay rồi nạp lại). |

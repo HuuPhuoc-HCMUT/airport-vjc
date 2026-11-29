@@ -1,4 +1,4 @@
-import { MIN, TASKS, type FlightRow } from "./logic";
+import { MIN, TASKS, type FlightRow } from "../src/logic";
 import { importFlights, listFlights, setOnBlock, startTask, finishTask } from "./db";
 
 // minsToSta: arrival relative to now. elapsed: minutes since on-block (null = still inbound).

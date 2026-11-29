@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
-import { parseScheduleCsv, simulateTsat, delayReport, AS_IS_LAG_MIN, DELAY_CODES, MIN, TASKS } from "../logic";
-import { importFlights, updateFlight, clearFlights, listAcdmLog, listDelays, listMessages, type AcdmEntry, type MessageRow } from "../db";
-import { seedDemo } from "../seed";
-import { asSystem } from "../session";
-import { Kpi } from "./widgets";
-import { hhmm, hhmmOn, type ViewProps } from "./util";
+import { simulateTsat, type delayReport, AS_IS_LAG_MIN, DELAY_CODES, MIN, TASKS } from "../logic";
+import type { AcdmEntry, MessageRow } from "../../server/db";
+import { api } from "../api";
+import { Kpi, Rail } from "./widgets";
+import { errText, hhmm, hhmmOn, type ViewProps } from "./util";
+
+type Section = "schedule" | "acdm" | "msgs" | "delays";
 
 export default function Occ({ flights, refresh }: ViewProps) {
+  const [section, setSection] = useState<Section>("schedule");
   const [msg, setMsg] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [log, setLog] = useState<AcdmEntry[]>([]);
@@ -15,9 +17,9 @@ export default function Occ({ flights, refresh }: ViewProps) {
 
   // A-CDM log and delay report change when flights change (flights prop refreshes every second)
   useEffect(() => {
-    listAcdmLog().then(setLog).catch(() => {});
-    listMessages().then(setOutbox).catch(() => {});
-    listDelays().then((d) => setReport(delayReport(d))).catch(() => {});
+    api.acdmLog().then(setLog).catch(() => {});
+    api.messages().then(setOutbox).catch(() => {});
+    api.delayReport().then(setReport).catch(() => {});
   }, [flights]);
   const asIsLost = (e: AcdmEntry) => simulateTsat(e.old_tobt, e.tobt, e.at + AS_IS_LAG_MIN * MIN).slotLost;
   const codeLabel = (c: string) => DELAY_CODES.find((x) => x.code === c)?.label ?? c;
@@ -27,15 +29,18 @@ export default function Occ({ flights, refresh }: ViewProps) {
 
   async function onFile(file?: File) {
     if (!file) return;
-    const { rows, errors } = parseScheduleCsv(await file.text());
-    setErrors(errors);
-    const added = rows.length ? await importFlights(rows) : 0;
-    setMsg(`${added} new flight(s) imported, ${rows.length - added} already existed, ${errors.length} line(s) rejected.`);
-    await refresh();
+    try {
+      const r = await api.importCsv(await file.text());
+      setErrors(r.errors);
+      setMsg(`${r.added} new flight(s) imported, ${r.existing} already existed, ${r.errors.length} line(s) rejected.`);
+      await refresh();
+    } catch (e) { setMsg(errText(e)); }
   }
 
   return (
     <div className="occ">
+      <Rail value={section} onPick={setSection} items={[["schedule", "Schedule"], ["acdm", "A-CDM log"], ["msgs", "IATA messages"], ["delays", "Delay report"]]} />
+      <div className="body">
       <div className="kpis">
         <Kpi label="Flights" value={flights.length} />
         <Kpi label="On stand" value={flights.filter((f) => f.on_block != null && f.off_block == null).length} />
@@ -45,14 +50,14 @@ export default function Occ({ flights, refresh }: ViewProps) {
         <Kpi label={`Slots As-Is would lose (+${AS_IS_LAG_MIN} min lag)`} value={lostAsIs} tone={lostAsIs ? "bad" : "ok"} />
       </div>
 
-      <section className="panel">
+      {section === "schedule" && <section className="card">
         <div className="head">
           <h2>Schedule</h2>
           <div className="toolbar">
             <label className="btn">Import schedule CSV
               <input type="file" accept=".csv" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
             </label>
-            <button onClick={async () => { await clearFlights(); await asSystem(seedDemo); setMsg("Demo data reloaded."); setErrors([]); await refresh(); }}>
+            <button onClick={async () => { await api.resetDemo(); setMsg("Demo data reloaded."); setErrors([]); await refresh(); }}>
               Reset demo data
             </button>
           </div>
@@ -67,20 +72,20 @@ export default function Occ({ flights, refresh }: ViewProps) {
                 <tr key={f.id}>
                   <td><b>{f.flight_no}</b></td><td>{f.route}</td><td>{f.reg}</td>
                   <td><input defaultValue={f.stand} size={4} disabled={f.off_block != null}
-                    onBlur={(e) => e.target.value.trim() && e.target.value !== f.stand && updateFlight(f, f.eta, e.target.value.trim()).then(refresh)} /></td>
+                    onBlur={(e) => e.target.value.trim() && e.target.value !== f.stand && api.updateFlight(f.id, f.eta, e.target.value.trim()).then(refresh).catch((x) => setMsg(errText(x)))} /></td>
                   <td>{hhmm(f.sta)}</td>
                   <td><input type="time" defaultValue={hhmm(f.eta)} disabled={f.on_block != null}
-                    onChange={(e) => e.target.value && updateFlight(f, hhmmOn(f.sta, e.target.value), f.stand).then(refresh)} /></td>
+                    onChange={(e) => e.target.value && api.updateFlight(f.id, hhmmOn(f.sta, e.target.value), f.stand).then(refresh).catch((x) => setMsg(errText(x)))} /></td>
                   <td>{hhmm(f.std)}</td><td>{f.pax_adult + f.pax_child + f.pax_infant}</td><td>{f.bags}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </section>
+      </section>}
 
       <div className="grid2">
-        <section className="panel">
+        {section === "acdm" && <section className="card">
           <h2>A-CDM portal log (simulated)</h2>
           <div className="scroll tall">
             <table>
@@ -98,17 +103,17 @@ export default function Occ({ flights, refresh }: ViewProps) {
               </tbody>
             </table>
           </div>
-        </section>
+        </section>}
 
-        <section className="panel">
+        {section === "msgs" && <section className="card">
           <h2>IATA message outbox</h2>
           {outbox.length === 0 ? <p className="hint">No messages yet.</p> : (
             <div className="msgs scroll tall">{outbox.map((m) => <div key={m.id}><b>{m.type}</b> · {m.flight_no} · {hhmm(m.created_at)}<pre>{m.body}</pre></div>)}</div>
           )}
-        </section>
+        </section>}
       </div>
 
-      <section className="panel">
+      {section === "delays" && <section className="card">
         <h2>Delay report</h2>
         {!report?.flights ? <p className="hint">No delayed departures recorded yet.</p> : (
           <>
@@ -123,7 +128,8 @@ export default function Occ({ flights, refresh }: ViewProps) {
             </div>
           </>
         )}
-      </section>
+      </section>}
+      </div>
     </div>
   );
 }

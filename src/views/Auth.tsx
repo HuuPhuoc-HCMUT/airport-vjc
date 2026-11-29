@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { countUsers, createFirstAdmin, login } from "../db";
-import type { SessionUser } from "../session";
+import { api } from "../api";
+import type { SessionUser } from "../../server/session";
 import { BackIcon, PlaneIcon, ShieldIcon } from "../icons";
 
 type Mode = "admin" | "staff";
@@ -14,7 +14,7 @@ export default function AuthPage({ notice, onSignedIn }: { notice: string; onSig
   const [msg, setMsg] = useState(notice);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { countUsers().then(setUsers).catch((e) => setMsg(String(e))); }, [mode]);
+  useEffect(() => { api.countUsers().then(setUsers).catch((e) => setMsg(String(e))); }, [mode]);
 
   const choose = (m: Mode | null) => { setMode(m); setUsername(""); setPassword(""); setPassword2(""); setMsg(""); };
   const setup = mode === "admin" && users === 0; // first run: no account exists yet, so the first admin is created here
@@ -27,9 +27,9 @@ export default function AuthPage({ notice, onSignedIn }: { notice: string; onSig
       const name = username.trim().toLowerCase();
       if (setup) {
         if (password !== password2) return setMsg("The two passwords do not match.");
-        await createFirstAdmin(name, password);
+        await api.createFirstAdmin(name, password);
       }
-      const r = await login(mode, name, password);
+      const r = await api.login(mode, name, password);
       if (r.ok) onSignedIn(r.user); else { setMsg(r.message); setPassword(""); }
     } catch (err) { setMsg(String((err as Error).message ?? err)); }
     finally { setBusy(false); }

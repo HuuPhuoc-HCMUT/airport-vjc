@@ -373,3 +373,36 @@ export function buildMessages(m: MsgInput): Msg[] {
   };
   return (Object.keys(lines) as Msg["type"][]).map((type) => ({ type, body: lines[type].join("\n") }));
 }
+
+// ---- Screens: turnaround stage and the Ramp checklist ----
+
+export const STAGES = ["Arrival", "Servicing", "Load & board", "Pushback"] as const;
+
+// Where the turnaround stands, read from what has been recorded (index into STAGES).
+export function stageOf(f: { on_block: number | null; milestones: Record<string, Milestone> }): number {
+  const started = (k: string) => f.milestones[k]?.started_at != null;
+  if (f.on_block == null) return 0;
+  if (started("final_checks") || started("pushback_prep")) return 3;
+  if (started("boarding") || started("bag_load")) return 2;
+  return f.milestones.deboarding?.finished_at != null ? 1 : 0;
+}
+
+export type RampEvent = { key: string; label: string; task?: string; kind: "on_block" | "start" | "finish" | "off_block"; plan: number; at: number | null; late: boolean };
+
+// One tap per event: on-block, each task's start and finish in planned order, then off-block. `next` is the first one not recorded yet.
+export function rampEvents(
+  f: { eta: number; std: number; on_block: number | null; off_block: number | null; milestones: Record<string, Milestone> }, now: number,
+): { events: RampEvent[]; next: RampEvent } {
+  const base = f.on_block ?? f.eta;
+  const mk = (e: Omit<RampEvent, "late">): RampEvent => ({ ...e, late: e.at == null && now > e.plan && (e.kind === "on_block" || f.on_block != null) });
+  const tasks = TASKS.flatMap((t) => [
+    mk({ key: `${t.key}:start`, label: `${t.label} started`, task: t.key, kind: "start", plan: base + t.start * MIN, at: f.milestones[t.key]?.started_at ?? null }),
+    mk({ key: `${t.key}:finish`, label: `${t.label} finished`, task: t.key, kind: "finish", plan: base + t.end * MIN, at: f.milestones[t.key]?.finished_at ?? null }),
+  ]).sort((a, b) => a.plan - b.plan);
+  const events = [
+    mk({ key: "on_block", label: "On-block", kind: "on_block", plan: f.eta, at: f.on_block }),
+    ...tasks,
+    mk({ key: "off_block", label: "Off-block", kind: "off_block", plan: f.std, at: f.off_block }),
+  ];
+  return { events, next: events.find((e) => e.at == null) ?? events[events.length - 1] };
+}

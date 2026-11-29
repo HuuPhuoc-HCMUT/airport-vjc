@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listFlights, userActive, type Flight } from "./db";
-import { seedDemo } from "./seed";
-import { runEngine } from "./engine";
-import { asSystem, setUser, type SessionUser } from "./session";
-import { type Role } from "./logic";
+import { api, onSignedOut } from "./api";
+import type { Flight, } from "../server/db";
+import type { SessionUser } from "../server/session";
+import type { Role } from "./logic";
 import Logo from "./Logo";
 import { LogoutIcon, MoonIcon, SunIcon } from "./icons";
 import Ramp from "./views/Ramp";
@@ -13,22 +12,27 @@ import LoadControl from "./views/LoadControl";
 import Captain from "./views/Captain";
 import Admin from "./views/Admin";
 import AuthPage from "./views/Auth";
+import { errText, initials } from "./views/util";
 import "./App.css";
 
 const VIEWS: Record<Role, typeof Ramp> = {
   Ramp, "Turnaround Control": Control, "Load Control": LoadControl, "Captain EFB": Captain, OCC: Occ,
 };
+const AREA: Record<Role | "Admin", string> = {
+  Ramp: "Ramp", "Turnaround Control": "Ops Hub · TSN", "Load Control": "Load Control", "Captain EFB": "EFB · Documents", OCC: "OCC", Admin: "Admin",
+};
 type Theme = "light" | "dark";
 
 export default function App() {
-  const [user, setUserState] = useState<SessionUser | null>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [ready, setReady] = useState(false); // false until the server says whether a session cookie is still valid
   const [notice, setNotice] = useState("");
   const [flights, setFlights] = useState<Flight[]>([]);
   const [now, setNow] = useState(Date.now());
   const [error, setError] = useState("");
+  const [online, setOnline] = useState(true);
   const [theme, setTheme] = useState<Theme>(() =>
     (localStorage.getItem("theme") as Theme | null) ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
-  const seedOnce = useRef<Promise<void> | null>(null); // one seed at a time, even with overlapping ticks
   const inflight = useRef(false);
 
   useEffect(() => {
@@ -36,27 +40,19 @@ export default function App() {
     localStorage.setItem("theme", theme);
   }, [theme]);
 
-  const signOut = useCallback((message = "") => { setUser(null); setUserState(null); setFlights([]); setNotice(message); setError(""); }, []);
-  const signIn = (u: SessionUser) => { setUser(u); setUserState(u); setNotice(""); };
+  const signOut = useCallback((message = "") => { setUser(null); setFlights([]); setNotice(message); setError(""); }, []);
+  useEffect(() => { onSignedOut.fn = () => signOut("Your session ended. Sign in again."); }, [signOut]);
+  useEffect(() => { api.me().then(setUser).catch(() => {}).finally(() => setReady(true)); }, []);
 
   const refresh = useCallback(async () => {
-    if (!user || inflight.current) return; // a slow database must not pile up ticks
+    if (!user || user.kind !== "staff" || inflight.current) return; // a slow server must not pile up ticks
     inflight.current = true;
     try {
-      if (!(await userActive(user.id))) return signOut("Your account was disabled.");
-      if (user.kind === "staff") {
-        if (!seedOnce.current) // first successful connection: an empty DB gets the demo flights
-          seedOnce.current = (async () => { if (!(await listFlights()).length) await asSystem(seedDemo); })()
-            .catch((e) => { seedOnce.current = null; throw e; });
-        await seedOnce.current;
-        let list = await listFlights();
-        if (await runEngine(list, Date.now())) list = await listFlights();
-        setFlights(list); setNow(Date.now());
-      }
-      setError("");
-    } catch (e) { setError(String(e)); }
+      const r = await api.poll();
+      setFlights(r.flights); setNow(r.now); setError(""); setOnline(true);
+    } catch (e) { if (e !== "Please sign in.") { setError(errText(e)); setOnline(false); } } // a lost session is handled by onSignedOut
     finally { inflight.current = false; }
-  }, [user, signOut]);
+  }, [user]);
 
   // Ramp tablets sync every 10 s (or on the Sync button); dashboards keep the 1 s pace the 5 s milestone target needs.
   const syncMs = user?.role === "Ramp" ? 10_000 : 1_000;
@@ -64,27 +60,31 @@ export default function App() {
     if (!user) return;
     refresh();
     const sync = setInterval(refresh, syncMs);
-    const clock = setInterval(() => setNow(Date.now()), 1000); // late-task colours move without a database call
+    const clock = setInterval(() => setNow(Date.now()), 1000); // late-task colours move without a server call
     return () => { clearInterval(sync); clearInterval(clock); };
   }, [user, refresh, syncMs]);
 
   const View = user?.kind === "staff" && user.role ? VIEWS[user.role] : null;
   const next = theme === "dark" ? "light" : "dark";
+  const area = user ? AREA[user.kind === "admin" ? "Admin" : user.role!] : "";
 
   return (
     <>
-      <header className="app">
-        <Logo />
+      <header className="topbar">
+        <Logo size={28} />
+        {area && <span className="area">{area}</span>}
         <span className="spacer" />
-        {user && <span className="who"><b>{user.username}</b><small>{user.kind === "admin" ? "Admin" : user.role}</small></span>}
+        {user?.kind === "staff" && <button className={`conn ${online ? "" : "off"}`} onClick={refresh} title="Sync now"><i />{online ? "Online" : "Offline"}</button>}
         <button className="icon" onClick={() => setTheme(next)} aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`}>
           {theme === "dark" ? <SunIcon /> : <MoonIcon />}
         </button>
-        {user && <button className="icon" onClick={() => signOut()} aria-label="Sign out" title="Sign out"><LogoutIcon /></button>}
+        {user && <span className="who"><b>{user.username}</b><small>{user.kind === "admin" ? "Admin" : user.role}</small></span>}
+        {user && <span className="avatar" aria-hidden="true">{initials(user.username)}</span>}
+        {user && <button className="icon" onClick={() => { api.logout().catch(() => {}); signOut(); }} aria-label="Sign out" title="Sign out"><LogoutIcon /></button>}
       </header>
       {error && <p className="alert banner">{error}</p>}
       <main>
-        {!user ? <AuthPage notice={notice} onSignedIn={signIn} />
+        {!ready ? null : !user ? <AuthPage notice={notice} onSignedIn={(u) => { setUser(u); setNotice(""); }} />
           : user.kind === "admin" ? <Admin />
           : View ? <View flights={flights} now={now} refresh={refresh} /> : <p className="alert">This account has no role.</p>}
       </main>

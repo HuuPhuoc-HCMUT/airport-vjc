@@ -1,5 +1,5 @@
 -- VJ TurnSync schema (SQL Server). Times are epoch milliseconds (BIGINT).
--- Applied once by the migration runner in src/db.rs; add 002_*.sql for later changes, never edit an applied file.
+-- Applied once by the migration runner in server/sql.ts; add 002_*.sql for later changes, never edit an applied file.
 
 CREATE TABLE flights (
     id INT IDENTITY(1,1) PRIMARY KEY,

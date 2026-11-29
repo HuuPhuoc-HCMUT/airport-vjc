@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MIN, TASKS, taskState, parseScheduleCsv, windowAtRisk, predictTobt, tobtAction, simulateTsat, worstOverrun, suggestDelayCode, delayReport, calcLoadsheet, signatureHash, verifySignature, can, validUsername, validPassword, hashPassword, findConflicts, planReassign, allocate, buildMessages, POOL, NEEDS } from "./logic.ts";
+import { MIN, TASKS, taskState, parseScheduleCsv, windowAtRisk, predictTobt, tobtAction, simulateTsat, worstOverrun, suggestDelayCode, delayReport, calcLoadsheet, signatureHash, verifySignature, can, validUsername, validPassword, hashPassword, findConflicts, planReassign, allocate, buildMessages, POOL, NEEDS, stageOf, rampEvents } from "./logic.ts";
 
 const t = (key: string) => TASKS.find((x) => x.key === key)!;
 const ob = 1_000_000_000_000;
@@ -214,4 +214,26 @@ test("buildMessages: MVT, LDM, CPM, UCM layouts", () => {
   assert.equal(m.UCM, "UCM\nVJ120/27.VNA601.SGN\nOUT\n-NIL\nSI BULK LOADED");
   const noDelay = buildMessages({ flight_no: "VJ1", route: "SGN-DAD", reg: "VN-A1", off_block: off, adult: 1, child: 0, infant: 0, bags: 1, bag_kg: 15, delay: null });
   assert.doesNotMatch(noDelay[0].body, /DL/);
+});
+
+test("stageOf follows what was recorded", () => {
+  const f = (m: Record<string, { started_at: number | null; finished_at: number | null }>, on_block: number | null = 1) => ({ on_block, milestones: m });
+  assert.equal(stageOf(f({}, null)), 0);
+  assert.equal(stageOf(f({ deboarding: { started_at: 1, finished_at: null } })), 0);
+  assert.equal(stageOf(f({ deboarding: { started_at: 1, finished_at: 2 } })), 1);
+  assert.equal(stageOf(f({ boarding: { started_at: 3, finished_at: null } })), 2);
+  assert.equal(stageOf(f({ final_checks: { started_at: 4, finished_at: null } })), 3);
+});
+
+test("rampEvents lists on-block, each task start/finish in plan order, then off-block; next is the first open one", () => {
+  const base = { eta: 0, std: 35 * MIN, off_block: null };
+  const before = rampEvents({ ...base, on_block: null, milestones: {} }, 0);
+  assert.equal(before.events.length, 2 + TASKS.length * 2);
+  assert.equal(before.next.kind, "on_block");
+  assert.ok(before.events.slice(1, -1).every((e, i, a) => i === 0 || a[i - 1].plan <= e.plan));
+  const r = rampEvents({ ...base, on_block: 0, milestones: { chocks_gpu: { started_at: MIN, finished_at: null } } }, 4 * MIN);
+  assert.equal(r.events[0].at, 0);
+  assert.equal(r.next.key, "deboarding:start"); // chocks started at T+1, deboarding starts at T+2
+  assert.ok(r.events.find((e) => e.key === "chocks_gpu:finish")!.late); // planned T+3, now T+4
+  assert.ok(!r.events.find((e) => e.key === "chocks_gpu:start")!.late);
 });

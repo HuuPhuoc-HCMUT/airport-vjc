@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ROLES, type Role } from "../logic";
-import { createUser, listAudit, listUsers, setUserActive, systemStats, type AuditEntry, type UserRow } from "../db";
+import type { AuditEntry, UserRow } from "../../server/db";
+import { api } from "../api";
+import { Rail } from "./widgets";
 
 const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString() : "never");
 type Tab = "accounts" | "audit" | "system";
@@ -9,21 +11,21 @@ function Accounts() {
   const [users, setUsers] = useState<UserRow[]>([]);
   const [err, setErr] = useState("");
   const [form, setForm] = useState({ username: "", password: "", kind: "staff" as "admin" | "staff", role: ROLES[0] as Role });
-  const load = useCallback(() => listUsers().then(setUsers).catch((e) => setErr(String(e))), []);
+  const load = useCallback(() => api.listUsers().then(setUsers).catch((e) => setErr(String(e))), []);
   useEffect(() => { load(); }, [load]);
 
   async function add(e: FormEvent) {
     e.preventDefault();
     try {
-      await createUser(form.username.trim().toLowerCase(), form.password, form.kind, form.kind === "staff" ? form.role : null);
+      await api.createUser(form.username.trim().toLowerCase(), form.password, form.kind, form.kind === "staff" ? form.role : null);
       setForm({ ...form, username: "", password: "" }); setErr(""); await load();
     } catch (x) { setErr(String((x as Error).message ?? x)); }
   }
-  const toggle = (u: UserRow) => setUserActive(u, !u.active).then(() => { setErr(""); return load(); }).catch((x) => setErr(String(x.message ?? x)));
+  const toggle = (u: UserRow) => api.setUserActive(u.id, !u.active).then(() => { setErr(""); return load(); }).catch((x) => setErr(String(x.message ?? x)));
 
   return (
     <div className="admin-grid">
-      <section className="panel">
+      <section className="card">
         <h2>Add account</h2>
         <form className="form one" onSubmit={add}>
           <label>Username<input autoComplete="off" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></label>
@@ -40,7 +42,7 @@ function Accounts() {
           <button className="primary" disabled={!form.username || !form.password}>Create account</button>
         </form>
       </section>
-      <section className="panel">
+      <section className="card">
         <h2>Accounts ({users.length})</h2>
         <div className="scroll">
           <table>
@@ -65,10 +67,10 @@ function Accounts() {
 function Audit() {
   const [rows, setRows] = useState<AuditEntry[]>([]);
   const [filter, setFilter] = useState("");
-  useEffect(() => { const load = () => listAudit(300).then(setRows).catch(() => {}); load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, []);
+  useEffect(() => { const load = () => api.audit(300).then(setRows).catch(() => {}); load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, []);
   const actions = [...new Set(rows.map((r) => r.action))].sort();
   return (
-    <section className="panel">
+    <section className="card">
       <div className="toolbar">
         <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter by action">
           <option value="">All actions</option>{actions.map((a) => <option key={a}>{a}</option>)}
@@ -84,26 +86,22 @@ function Audit() {
 
 function System() {
   const [s, setS] = useState<Record<string, number | string> | null>(null);
-  useEffect(() => { systemStats().then(setS).catch(() => {}); }, []);
+  useEffect(() => { api.stats().then(setS).catch(() => {}); }, []);
   if (!s) return <p className="hint">Loading…</p>;
   const label = (k: string) => k.replace(/_/g, " ");
-  return <section className="panel"><div className="stats">{Object.entries(s).map(([k, v]) => <div key={k}><small>{label(k)}</small><b>{v}</b></div>)}</div></section>;
+  return <section className="card"><div className="stats">{Object.entries(s).map(([k, v]) => <div key={k}><small>{label(k)}</small><b>{v}</b></div>)}</div></section>;
 }
 
 export default function Admin() {
   const [tab, setTab] = useState<Tab>("accounts");
   return (
-    <div className="admin">
-      <div className="tabs" role="tablist">
-        {(["accounts", "audit", "system"] as Tab[]).map((t) => (
-          <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? "sel" : ""} onClick={() => setTab(t)}>
-            {t === "audit" ? "Audit trail" : t === "system" ? "System" : "Accounts"}
-          </button>
-        ))}
+    <div className="admin occ">
+      <Rail value={tab} onPick={setTab} items={[["accounts", "Accounts"], ["audit", "Audit trail"], ["system", "System"]]} />
+      <div className="body">
+        {tab === "accounts" && <Accounts />}
+        {tab === "audit" && <Audit />}
+        {tab === "system" && <System />}
       </div>
-      {tab === "accounts" && <Accounts />}
-      {tab === "audit" && <Audit />}
-      {tab === "system" && <System />}
     </div>
   );
 }

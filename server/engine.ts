@@ -1,4 +1,4 @@
-import { MANAGED_MIN, MIN, allocate, managedWindows, predictTobt, simulateTsat, tobtAction } from "./logic";
+import { MANAGED_MIN, MIN, allocate, managedWindows, predictTobt, simulateTsat, tobtAction } from "../src/logic";
 import { assign, ensurePool, listAssignments, listResources, sendTobt, type Flight } from "./db";
 
 let busy = false; // refresh ticks must not overlap, or one change would be sent twice

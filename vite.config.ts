@@ -1,32 +1,25 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-// @ts-expect-error type error without @types/node package
-import process from "node:process";
-const host = process.env.TAURI_DEV_HOST;
 
-// https://vite.dev/config/
-export default defineConfig(() => ({
-  plugins: [react()],
+// `pnpm dev` serves the web app and the /api routes from one port; the API code is loaded through Vite so it reloads on edits.
+const api = () => ({
+  name: "turnsync-api",
+  configureServer(server: import("vite").ViteDevServer) {
+    server.middlewares.use("/api", async (req, res) => {
+      try {
+        const { handle } = await server.ssrLoadModule("/server/http.ts");
+        await handle(req, res, (req.url ?? "").split("?")[0].slice(1)); // the /api prefix is already stripped here
+      } catch (e) { res.writeHead(500).end(String(e)); }
+    });
+  },
+});
 
-  // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
-  //
-  // 1. prevent Vite from obscuring rust errors
+export default defineConfig({
+  plugins: [react(), api()],
   clearScreen: false,
-  // 2. tauri expects a fixed port, fail if that port is not available
   server: {
     port: 1420,
     strictPort: true,
-    host: host || false,
-    hmr: host
-      ? {
-          protocol: "ws",
-          host,
-          port: 1421,
-        }
-      : undefined,
-    watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
-      ignored: ["**/src-tauri/**"],
-    },
+    host: process.env.TURNSYNC_HOST || false, // set TURNSYNC_HOST=0.0.0.0 to open the dev server to the LAN
   },
-}));
+});

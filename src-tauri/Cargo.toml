@@ -19,11 +19,6 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tiberius = { version = "0.13.0", default-features = false, features = ["tds73", "rustls"] }
-tokio = { version = "1.54.1", features = ["net", "sync"] }
-tokio-util = { version = "0.7.20", features = ["compat"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

@@ -11,3 +11,4 @@ export const BackIcon = () => <Svg><path d="M19 12H5M12 19l-7-7 7-7" /></Svg>;
 export const ShieldIcon = () => <Svg><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /><path d="M9 12l2 2 4-4" /></Svg>;
 export const PlaneIcon = () => <Svg><path d="M10.2 13.8L3 11l1.5-1.5 8 .7 4-4a1.8 1.8 0 0 1 2.6 2.6l-4 4 .7 8L14.3 22l-2.8-7.2z" transform="translate(0 -1)" /></Svg>;
 export const RefreshIcon = () => <Svg><path d="M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M18.5 2v4h-4M5.5 22v-4h4" /></Svg>;
+export const DocIcon = () => <Svg><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></Svg>;
