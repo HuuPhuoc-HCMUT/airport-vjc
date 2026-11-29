@@ -16,5 +16,7 @@ services:
         value: Asia/Ho_Chi_Minh
       - key: TURNSYNC_ALLOWED_ORIGINS
         value: https://vj-turnsync-1129.web.app,https://vj-turnsync-1129.firebaseapp.com
+      - key: TURNSYNC_DB_CA_FILE
+        value: server/supabase-ca.crt
       - key: TURNSYNC_DB_URL
-        sync: false # secret: paste the Supabase connection string in the Render dashboard
+        sync: false # secret: paste the Supabase *Session pooler* connection string (IPv4) in the Render dashboard

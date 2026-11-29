@@ -1,0 +1,14 @@
+-- Supabase exposes every table in `public` through its Data API. Row level security with no policies closes that door;
+-- the app connects as the table owner, which RLS does not restrict.
+ALTER TABLE flights ENABLE ROW LEVEL SECURITY;
+ALTER TABLE milestones ENABLE ROW LEVEL SECURITY;
+ALTER TABLE acdm_log ENABLE ROW LEVEL SECURITY;
+ALTER TABLE delays ENABLE ROW LEVEL SECURITY;
+ALTER TABLE loadsheets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
+ALTER TABLE resources ENABLE ROW LEVEL SECURITY;
+ALTER TABLE assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE _migrations ENABLE ROW LEVEL SECURITY;

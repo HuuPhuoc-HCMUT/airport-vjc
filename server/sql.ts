@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import pg from "pg";
 import { validDbName } from "./util";
 
@@ -28,7 +29,9 @@ async function open(): Promise<pg.Pool> {
         await admin.query(`CREATE DATABASE "${parts.database}"`);
     } finally { await admin.end(); }
   }
-  const pool = new pg.Pool({ ...(url ? { connectionString: url } : parts), max: 4 });
+  // Hosted: TLS with certificate checks. Supabase signs with its own root CA (server/supabase-ca.crt), named by TURNSYNC_DB_CA_FILE.
+  const ssl = env.TURNSYNC_DB_CA_FILE ? { ca: readFileSync(env.TURNSYNC_DB_CA_FILE, "utf8") } : true;
+  const pool = new pg.Pool({ ...(url ? { connectionString: url, ssl } : parts), max: 4 });
   pool.on("error", () => {}); // an idle connection dropped by the server; the pool opens a new one on the next query
   const c = await pool.connect();
   try {
