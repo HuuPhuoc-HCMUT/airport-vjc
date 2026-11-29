@@ -69,7 +69,7 @@ export default function Ramp({ flights, now, refresh }: ViewProps) {
                 <button onClick={() => setPending(null)}>Cancel</button>
               </div>
             ) : (
-              <button className={`big ${ev.next.kind === "off_block" ? "stop" : "blue"}`} onClick={() => record(ev.next)}>{ev.next.label}</button>
+              <button data-tour={`next ${ev.next.key}`} className={`big ${ev.next.kind === "off_block" ? "stop" : "blue"}`} onClick={() => record(ev.next)}>{ev.next.label}</button>
             )}
             <small className="hint">One tap, time-stamped to dashboard, OCC, A-CDM</small>
           </div>
@@ -89,7 +89,7 @@ export default function Ramp({ flights, now, refresh }: ViewProps) {
                   <span className="when"><b>{hhmm(e.at ?? e.plan)}</b>
                     {e.at != null ? <small className="ok">synced</small>
                       : isNext ? <small>next</small>
-                      : can ? <button className="mini" onClick={() => record(e)}>Record</button>
+                      : can ? <button data-tour={e.key} className="mini" onClick={() => record(e)}>Record</button>
                       : <small>{e.late ? "late" : "planned"}</small>}
                   </span>
                 </li>

@@ -40,6 +40,15 @@ The first screen is the sign-in page with two buttons. The first time, **Admin**
 
 The sun/moon icon switches light and dark mode. OCC → "Reset demo data" reloads the sample flights; `sample-schedule.csv` shows the import format.
 
+## Playground (for presentations)
+
+Set `TURNSYNC_DEMO=1` (already in `render.yaml`) and the sign-in page offers **Start tour**: the server creates a throwaway guest account with its own flight (`VJ 9xxx`, lands in 5 minutes) and a card at the bottom of the screen walks the guest through all five roles in 7 steps (late inbound at OCC, confirm TOBT, on-block and service at Ramp, loadsheet at Load Control, signature at Captain EFB, off-block). The thing to tap is framed in blue. A guest can change only their own flight; the presenter, signed in with a real OCC account, sees every flight and can use **Reset demo data** (it also deletes all guests).
+
+- Show `/?qr` on the projector. It displays `public/playground-qr.svg`, a QR code of `https://<your-server>/?play`. Generate that file once with any QR tool (for example `npx qrcode -t svg -o public/playground-qr.svg "https://<your-server>/?play"`) and redeploy; without the file the page still shows the link.
+- Open the site a minute before you start: the Render free plan sleeps when idle.
+- Guests are capped at 200. Demo mode skips passwords for guests only, so leave it off on a real deployment.
+- Try it locally: `TURNSYNC_DEMO=1 pnpm dev`, then open `http://localhost:1420/?play`.
+
 ## Logo and app icon
 
 `public/logo.svg` (mark + name) and `public/logo-mark.svg` (mark only) are the sources; `assets/app-icon.png` is the 1024 px render the app icons in `src-tauri/icons` were generated from (`pnpm tauri icon assets/app-icon.png`).

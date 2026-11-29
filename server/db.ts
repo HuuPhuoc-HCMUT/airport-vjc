@@ -1,7 +1,7 @@
 import { execute, select } from "./sql";
 import { requireRole, type SessionUser } from "./session";
 import {
-  LOGIN_LOCK_MS, LOGIN_MAX_FAILS, MASS, POOL, ROLES, TASKS, buildMessages, hashPassword, randomHex, signatureHash, validPassword, validUsername, verifySignature,
+  GUEST_PREFIX, LOGIN_LOCK_MS, LOGIN_MAX_FAILS, MASS, POOL, ROLES, TASKS, buildMessages, hashPassword, randomHex, signatureHash, validPassword, validUsername, verifySignature,
   type DelayRow, type FlightRow, type Milestone, type Move, type Resource, type Booking, type Role,
 } from "../src/logic";
 
@@ -19,7 +19,12 @@ export type Flight = FlightRow & {
 const label = (key: string) => TASKS.find((t) => t.key === key)?.label ?? key;
 const clock = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
 
+// Every write ends in audit(), so this count says whether anything changed since a cached poll was built.
+let writes = 0;
+export const writeCount = () => writes;
+
 async function audit(actor: string, action: string, flightId: number | null, detail: string, at = Date.now()) {
+  writes++;
   await execute('INSERT INTO audit_log ("at", actor, action, flight_id, detail) VALUES ($1,$2,$3,$4,$5)', [at, actor, action, flightId, detail.slice(0, 500)]);
 }
 
@@ -313,4 +318,29 @@ export async function systemStats() {
             (SELECT COUNT(*) FROM audit_log WHERE action='login_failed') AS failed_logins,
             current_setting('server_version') AS sql_version`);
   return r;
+}
+
+// ---- Playground guests (TURNSYNC_DEMO). Called inside asSystem. ----
+
+// No password can match a random hash, so a guest account can only be entered through startTour.
+export async function createGuest(): Promise<SessionUser> {
+  const username = GUEST_PREFIX + randomHex(4);
+  const [u] = await select<{ id: number }>(
+    "INSERT INTO users (username, kind, role, salt, hash, created_at, created_by) VALUES ($1,'staff','OCC',$2,$3,$4,'playground') RETURNING id",
+    [username, randomHex(), randomHex(32), Date.now()]);
+  await audit(username, "guest_created", null, `${username} started the playground tour`);
+  return { id: u.id, username, kind: "staff", role: "OCC" };
+}
+
+export const countGuests = async () => (await select<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE username LIKE $1", [GUEST_PREFIX + "%"]))[0].n;
+
+export async function setGuestRole(u: SessionUser, role: Role) {
+  await execute("UPDATE users SET role=$2 WHERE id=$1", [u.id, role]);
+  await audit(u.username, "guest_role", null, `${u.username} switched to ${role}`);
+}
+
+// Their sessions go with them (ON DELETE CASCADE), so guests land back on the sign-in page.
+export async function deleteGuests() {
+  await execute("DELETE FROM users WHERE username LIKE $1", [GUEST_PREFIX + "%"]);
+  await audit("system", "guests_deleted", null, "all playground guests deleted");
 }

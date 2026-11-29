@@ -54,7 +54,7 @@ function Form({ f, refresh }: { f: Flight; refresh: () => Promise<void> }) {
           {calc.issues.map((i) => <p key={i} className="alert">{i}</p>)}
           {live?.status === "signed" && <p className="alert">v{live.version} is signed by {live.signed_by}. Sending a new version voids that signature.</p>}
           {err && <p className="alert">{err}</p>}
-          <button className="big go" disabled={!canSend} onClick={send}>Send to captain's EFB</button>
+          <button data-tour="send" className="big go" disabled={!canSend} onClick={send}>Send to captain's EFB</button>
         </div>
       </div>
       <div className="card">

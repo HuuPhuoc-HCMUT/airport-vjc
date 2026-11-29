@@ -175,6 +175,10 @@ Admin **không** thao tác nghiệp vụ quay đầu (không bấm task, không 
 7. **Ramp** bấm **Off-block**. Nếu trễ trên 15 phút, chọn mã delay.
 8. Hệ thống tạo tin MVT/LDM/CPM/UCM. **OCC** thấy tin nhắn, log A-CDM và báo cáo delay.
 
+### Playground (khi thuyết trình)
+
+Khi server bật `TURNSYNC_DEMO=1`, người nghe quét mã QR (trang `/?qr` chiếu trên màn hình), bấm **Start tour** và nhận một chuyến bay riêng (VJ 9xxx). Thẻ hướng dẫn ở đáy màn hình chỉ từng bước 1–7 như mục trên, nút cần bấm được viền xanh, và nút **Switch to …** đổi qua vai trò kế tiếp. Người thuyết trình đăng nhập bằng tài khoản OCC thật để thấy mọi chuyến; **Reset demo data** xóa luôn các tài khoản khách. Chi tiết cách bật: README, mục Playground.
+
 ## 10. Thuật ngữ
 
 | Từ | Nghĩa |

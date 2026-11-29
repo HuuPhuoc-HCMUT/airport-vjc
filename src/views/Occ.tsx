@@ -74,7 +74,7 @@ export default function Occ({ flights, refresh }: ViewProps) {
                   <td><input defaultValue={f.stand} size={4} disabled={f.off_block != null}
                     onBlur={(e) => e.target.value.trim() && e.target.value !== f.stand && api.updateFlight(f.id, f.eta, e.target.value.trim()).then(refresh).catch((x) => setMsg(errText(x)))} /></td>
                   <td>{hhmm(f.sta)}</td>
-                  <td><input type="time" defaultValue={hhmm(f.eta)} disabled={f.on_block != null}
+                  <td><input key={f.eta} data-tour="eta" type="time" defaultValue={hhmm(f.eta)} disabled={f.on_block != null}
                     onChange={(e) => e.target.value && api.updateFlight(f.id, hhmmOn(f.sta, e.target.value), f.stand).then(refresh).catch((x) => setMsg(errText(x)))} /></td>
                   <td>{hhmm(f.std)}</td><td>{f.pax_adult + f.pax_child + f.pax_infant}</td><td>{f.bags}</td>
                 </tr>

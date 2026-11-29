@@ -78,7 +78,7 @@ function Detail({ f, now, refresh, res, book }: { f: Flight; now: number; refres
   return (
     <>
       <div className="toolbar2">
-        <button disabled={!needs} onClick={() => fix(api.confirmTobt(f.id))}>✓ Confirm TOBT{needs ? ` ${hhmm(p)}` : ""}</button>
+        <button data-tour="confirm" disabled={!needs} onClick={() => fix(api.confirmTobt(f.id))}>✓ Confirm TOBT{needs ? ` ${hhmm(p)}` : ""}</button>
         <span className="spacer" />
         <span className="conn plain"><i />A-CDM simulated</span>
         <b className="clock">{new Date(now).toTimeString().slice(0, 8)}</b>

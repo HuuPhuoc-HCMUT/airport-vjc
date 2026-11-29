@@ -406,3 +406,41 @@ export function rampEvents(
   ];
   return { events, next: events.find((e) => e.at == null) ?? events[events.length - 1] };
 }
+
+// ---- Playground (TURNSYNC_DEMO=1): each guest gets a private flight and walks through the five roles ----
+
+export const GUEST_PREFIX = "guest-";
+export const isGuest = (username: string) => username.startsWith(GUEST_PREFIX);
+export const tourFlightNo = (userId: number) => `VJ${9000 + userId}`;
+export const TOUR_LATE_MIN = 15; // the "inbound is late" step moves the ETA by this much
+
+// Lands in 5 min, 35 min on stand. Whole minutes, so an ETA typed as HH:MM compares cleanly with STA.
+export function tourFlight(userId: number, now: number): FlightRow {
+  const sta = Math.ceil(now / MIN) * MIN + 5 * MIN;
+  return {
+    flight_no: tourFlightNo(userId), route: "SGN-HAN", reg: `VN-A${9000 + userId}`, ac_type: "A321", stand: String(20 + (userId % 20)),
+    sta, std: sta + 35 * MIN, pax_adult: 180, pax_child: 6, pax_infant: 1, bags: 100,
+  };
+}
+
+type TourFlight = {
+  sta: number; std: number; eta: number; tobt: number | null; on_block: number | null; off_block: number | null;
+  milestones: Record<string, Milestone>; loadsheet: { status: string } | null;
+};
+
+// The role for each step and how its progress is read from the flight itself, so no tour state is stored.
+// A step also counts as done once the flight has left, so skipping ahead never strands the guest.
+const STEPS: { role: Role; done: (f: TourFlight) => boolean }[] = [
+  // A shift of 10 min or less would not need a confirmation, so step 2 could never happen.
+  { role: "OCC", done: (f) => f.eta - f.sta > 10 * MIN || f.on_block != null },
+  { role: "Turnaround Control", done: (f) => (f.tobt ?? 0) > f.std || f.on_block != null },
+  { role: "Ramp", done: (f) => f.on_block != null },
+  { role: "Ramp", done: (f) => f.milestones.deboarding?.finished_at != null },
+  { role: "Load Control", done: (f) => f.loadsheet != null },
+  { role: "Captain EFB", done: (f) => f.loadsheet?.status === "signed" },
+  { role: "Ramp", done: () => false },
+];
+export const TOUR = STEPS.map((s) => ({ ...s, done: (f: TourFlight) => f.off_block != null || s.done(f) }));
+
+// Index of the first step not done yet; -1 when the whole tour is complete.
+export const tourStep = (f: TourFlight) => TOUR.findIndex((s) => !s.done(f));

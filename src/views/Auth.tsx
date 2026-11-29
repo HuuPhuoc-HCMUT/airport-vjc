@@ -13,7 +13,10 @@ export default function AuthPage({ notice, onSignedIn }: { notice: string; onSig
   const [password2, setPassword2] = useState("");
   const [msg, setMsg] = useState(notice);
   const [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState(false); // the server runs the playground (TURNSYNC_DEMO=1)
+  const play = new URLSearchParams(location.search).has("play"); // the QR code opens /?play
 
+  useEffect(() => { api.playground().then(setDemo).catch(() => {}); }, []);
   useEffect(() => { api.countUsers().then(setUsers).catch((e) => setMsg(String(e))); }, [mode]);
 
   const choose = (m: Mode | null) => { setMode(m); setUsername(""); setPassword(""); setPassword2(""); setMsg(""); };
@@ -34,6 +37,33 @@ export default function AuthPage({ notice, onSignedIn }: { notice: string; onSig
     } catch (err) { setMsg(String((err as Error).message ?? err)); }
     finally { setBusy(false); }
   }
+
+  async function start() {
+    setBusy(true);
+    try { onSignedIn(await api.startTour()); } catch (err) { setMsg(String((err as Error).message ?? err)); setBusy(false); }
+  }
+
+  if (!mode && demo)
+    return (
+      <div className="auth playground">
+        <h1>TurnSync playground</h1>
+        <p>Turn an aircraft around in about 5 minutes. You play all five teams that share one digital turnaround record instead of paper and radio.</p>
+        <h3>How it works</h3>
+        <ul>
+          <li>You get your own flight, landing in 5 minutes.</li>
+          <li>A card at the bottom tells you the next step and which team you are. Tap <b>Switch to …</b> to change team.</li>
+          <li>Every tap is saved on the server and shows up at once on every screen, including the presenter's.</li>
+        </ul>
+        <p className="hint"><b>Your 7 steps:</b> 1 OCC: inbound is late · 2 Turnaround Control: approve new TOBT · 3 Ramp: on-block · 4 Ramp: service the aircraft · 5 Load Control: send loadsheet · 6 Captain: sign · 7 Ramp: push back</p>
+        <p className="hint">Demo data only. Others cannot change your flight.</p>
+        {msg && <p className="alert">{msg}</p>}
+        <button className="primary big" disabled={busy} onClick={start}>Start tour</button>
+        {!play && <div className="modes">
+          <button onClick={() => choose("admin")}><ShieldIcon /><b>Admin</b></button>
+          <button onClick={() => choose("staff")}><PlaneIcon /><b>Airport staff</b></button>
+        </div>}
+      </div>
+    );
 
   if (!mode)
     return (

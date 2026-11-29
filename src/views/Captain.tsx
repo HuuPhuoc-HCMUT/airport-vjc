@@ -61,7 +61,7 @@ export default function Captain({ flights, now, refresh }: ViewProps) {
                   <>
                     <p className="hint">Review the figures and NOTOC, then sign. Signing with the account you are signed in as. No paper walk-out to the aircraft.</p>
                     {err && <p className="alert">{err}</p>}
-                    <button className="big blue" onClick={() => api.signLoadsheet(f.id, ls.id).then(refresh).then(() => setErr(""), (e) => setErr(errText(e)))}>Accept &amp; sign edition {ls.version}</button>
+                    <button data-tour="sign" className="big blue" onClick={() => api.signLoadsheet(f.id, ls.id).then(refresh).then(() => setErr(""), (e) => setErr(errText(e)))}>Accept &amp; sign edition {ls.version}</button>
                   </>
                 ) : (
                   <>

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MIN, TASKS, taskState, parseScheduleCsv, windowAtRisk, predictTobt, tobtAction, simulateTsat, worstOverrun, suggestDelayCode, delayReport, calcLoadsheet, signatureHash, verifySignature, can, validUsername, validPassword, hashPassword, findConflicts, planReassign, allocate, buildMessages, POOL, NEEDS, stageOf, rampEvents } from "./logic.ts";
+import { MIN, TASKS, taskState, parseScheduleCsv, windowAtRisk, predictTobt, tobtAction, simulateTsat, worstOverrun, suggestDelayCode, delayReport, calcLoadsheet, signatureHash, verifySignature, can, validUsername, validPassword, hashPassword, findConflicts, planReassign, allocate, buildMessages, POOL, NEEDS, stageOf, rampEvents, TOUR, tourStep, tourFlight, tourFlightNo, isGuest } from "./logic.ts";
 
 const t = (key: string) => TASKS.find((x) => x.key === key)!;
 const ob = 1_000_000_000_000;
@@ -236,4 +236,32 @@ test("rampEvents lists on-block, each task start/finish in plan order, then off-
   assert.equal(r.next.key, "deboarding:start"); // chocks started at T+1, deboarding starts at T+2
   assert.ok(r.events.find((e) => e.key === "chocks_gpu:finish")!.late); // planned T+3, now T+4
   assert.ok(!r.events.find((e) => e.key === "chocks_gpu:start")!.late);
+});
+
+test("tour: each step is read from the guest's own flight, in order, and a departed flight completes it", () => {
+  const now = 1_000_000_000_000;
+  const row = tourFlight(7, now);
+  assert.equal(row.flight_no, tourFlightNo(7));
+  assert.equal(row.sta % MIN, 0);
+  assert.ok(isGuest("guest-ab12cd34") && !isGuest("ramp1"));
+  const f = { ...row, eta: row.sta, tobt: row.std as number | null, on_block: null as number | null, off_block: null as number | null, milestones: {} as Record<string, { started_at: number | null; finished_at: number | null }>, loadsheet: null as { status: string } | null };
+  assert.equal(tourStep(f), 0);
+  f.eta = row.sta + 5 * MIN; // too small a shift would never ask for a TOBT confirmation
+  assert.equal(tourStep(f), 0);
+  f.eta = row.sta + 15 * MIN;
+  assert.equal(tourStep(f), 1);
+  f.tobt = row.std + 10 * MIN;
+  assert.equal(tourStep(f), 2);
+  f.on_block = now;
+  assert.equal(tourStep(f), 3);
+  f.milestones = { deboarding: { started_at: now, finished_at: now } };
+  assert.equal(tourStep(f), 4);
+  f.loadsheet = { status: "sent" };
+  assert.equal(tourStep(f), 5);
+  f.loadsheet = { status: "signed" };
+  assert.equal(tourStep(f), 6);
+  f.off_block = now;
+  assert.equal(tourStep(f), -1);
+  assert.equal(tourStep({ ...f, eta: row.sta, tobt: row.std, on_block: null, milestones: {}, loadsheet: null }), -1); // left without doing the earlier steps
+  assert.equal(TOUR.length, 7);
 });

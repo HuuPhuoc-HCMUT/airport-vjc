@@ -23,7 +23,7 @@ export default function Split({ title, items, id, onPick, card, groups, now, too
   const row = (f: Flight) => {
     const c = card(f);
     return (
-      <button key={f.id} className={`flt ${f.id === id ? "sel" : ""} ${c.group === "At risk" ? "risk" : ""}`} onClick={() => onPick(f.id)}>
+      <button key={f.id} data-tour="flight" className={`flt ${f.id === id ? "sel" : ""} ${c.group === "At risk" ? "risk" : ""}`} onClick={() => onPick(f.id)}>
         <span className="badge">{f.flight_no.replace(/\D/g, "")}</span>
         <span className="main"><b>{fno(f)} · {arrow(f.route)}</b><small>Stand {f.stand} · {f.ac_type} · {c.sub}</small></span>
         {c.pill && <span className={`pill ${c.pill.tone}`}>{c.pill.text}</span>}

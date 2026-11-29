@@ -37,6 +37,7 @@ Lần đầu mở app:
 | `TURNSYNC_DB_HOST` / `TURNSYNC_DB_PORT` | `localhost` / `5432` |
 | `TURNSYNC_DB_USER` / `TURNSYNC_DB_PASSWORD` | `postgres` / `TurnSync_Dev1!` (chỉ để dev, đổi ở mọi nơi khác) |
 | `TURNSYNC_DB_NAME` | `turnsync` |
+| `TURNSYNC_DEMO` | không đặt. `1` bật playground: ai cũng bấm **Start tour** để có tài khoản khách và chuyến riêng (xem README, mục Playground). Chỉ bật trên bản trình diễn. |
 
 Biến môi trường do **server Node** đọc (`server/sql.ts`). `TZ` mặc định `Asia/Ho_Chi_Minh` (giờ CSV và nhật ký).
 
@@ -63,7 +64,7 @@ src/
   logic.test.ts     test cho logic.ts (không nằm trong tsc, chạy bằng node)
   api.ts            gọi `/api/<tên>` (kiểu lấy từ server/api.ts)
   App.tsx           khung ứng dụng (thanh trên), phiên đăng nhập, vòng làm mới (`api.poll`), chọn màn hình theo vai trò
-  views/            Auth, Admin, Ramp, Control, LoadControl, Captain, Occ + Split (danh sách thẻ chuyến/chi tiết), widgets (Kpi, Meter, Rail)
+  views/            Auth, Admin, Ramp, Control, LoadControl, Captain, Occ, Tour (thẻ hướng dẫn playground), QrPage (/?qr) + Split (danh sách thẻ chuyến/chi tiết), widgets (Kpi, Meter, Rail)
   Logo.tsx, icons.tsx, App.css
 server/
   api.ts            bảng RPC: kiểm tra đối số, nạp chuyến theo id, giờ lấy từ đồng hồ server

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, onSignedOut } from "./api";
 import type { Flight, } from "../server/db";
 import type { SessionUser } from "../server/session";
-import type { Role } from "./logic";
+import { isGuest, tourFlightNo, type Role } from "./logic";
 import Logo from "./Logo";
 import { LogoutIcon, MoonIcon, SunIcon } from "./icons";
 import Ramp from "./views/Ramp";
@@ -12,6 +12,7 @@ import LoadControl from "./views/LoadControl";
 import Captain from "./views/Captain";
 import Admin from "./views/Admin";
 import AuthPage from "./views/Auth";
+import Tour from "./views/Tour";
 import { errText, initials } from "./views/util";
 import "./App.css";
 
@@ -64,6 +65,12 @@ export default function App() {
     return () => { clearInterval(sync); clearInterval(clock); };
   }, [user, refresh, syncMs]);
 
+  // A playground guest sees and changes only their own flight (the server enforces it; this keeps the lists short).
+  const guest = user?.kind === "staff" && isGuest(user.username);
+  const own = guest ? flights.find((f) => f.flight_no === tourFlightNo(user.id)) ?? null : null;
+  const shown = guest ? flights.filter((f) => f === own) : flights;
+  async function newTour() { await api.logout(); setUser(await api.startTour()); setFlights([]); }
+
   const View = user?.kind === "staff" && user.role ? VIEWS[user.role] : null;
   const next = theme === "dark" ? "light" : "dark";
   const area = user ? AREA[user.kind === "admin" ? "Admin" : user.role!] : "";
@@ -86,8 +93,9 @@ export default function App() {
       <main>
         {!ready ? null : !user ? <AuthPage notice={notice} onSignedIn={(u) => { setUser(u); setNotice(""); }} />
           : user.kind === "admin" ? <Admin />
-          : View ? <View flights={flights} now={now} refresh={refresh} /> : <p className="alert">This account has no role.</p>}
+          : View ? <View flights={shown} now={now} refresh={refresh} /> : <p className="alert">This account has no role.</p>}
       </main>
+      {guest && <Tour user={user!} flight={own} now={now} refresh={refresh} onUser={setUser} onNew={newTour} />}
     </>
   );
 }
