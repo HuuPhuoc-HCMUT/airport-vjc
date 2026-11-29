@@ -1,0 +1,20 @@
+# Render Blueprint for the TurnSync API (the web app itself is on Firebase Hosting).
+services:
+  - type: web
+    name: vj-turnsync-api
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build
+    startCommand: node dist-server/main.js
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TZ
+        value: Asia/Ho_Chi_Minh
+      - key: TURNSYNC_ALLOWED_ORIGINS
+        value: https://vj-turnsync-1129.web.app,https://vj-turnsync-1129.firebaseapp.com
+      - key: TURNSYNC_DB_URL
+        sync: false # secret: paste the Supabase connection string in the Render dashboard

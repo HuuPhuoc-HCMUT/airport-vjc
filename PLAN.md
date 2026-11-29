@@ -60,4 +60,4 @@ Vietnamese UI (the user chose English), real integrations with OCC/DCS/AMOS/A-CD
 
 ## Web port (later change)
 
-The app is now a web app: `server/` (Node, `mssql`) holds the SQL, sessions, role checks and the TOBT engine; the browser calls `/api/<name>`. Tauri is only a desktop window around the same UI. References above to `src-tauri/src/db.rs`, `src/db.ts` and `src-tauri/migrations` now mean `server/sql.ts`, `server/db.ts` and `server/migrations`. UI follows the "VJ TurnSync demo prototype" PDF.
+The app is now a web app: `server/` (Node, `pg`) holds the SQL, sessions, role checks and the TOBT engine; the browser calls `/api/<name>`. Tauri is only a desktop window around the same UI. The database later moved from SQL Server to PostgreSQL (`docker-compose.yml`, `server/migrations/001_initial.sql` rewritten). References above to `src-tauri/src/db.rs`, `src/db.ts` and `src-tauri/migrations` now mean `server/sql.ts`, `server/db.ts` and `server/migrations`. UI follows the "VJ TurnSync demo prototype" PDF.

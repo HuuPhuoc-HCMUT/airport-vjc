@@ -6,8 +6,8 @@
 
 ## Công nghệ
 
-- **React 19** + **TypeScript** + Vite, quản lý gói bằng **pnpm**; **server Node** (`server/`, gói `mssql`) giữ toàn bộ SQL, phiên đăng nhập, kiểm tra quyền và engine TOBT. Trình duyệt chỉ gọi `POST /api/<tên>` (`src/api.ts`).
-- **SQL Server 2022** chạy bằng Docker.
+- **React 19** + **TypeScript** + Vite, quản lý gói bằng **pnpm**; **server Node** (`server/`, gói `pg`) giữ toàn bộ SQL, phiên đăng nhập, kiểm tra quyền và engine TOBT. Trình duyệt chỉ gọi `POST /api/<tên>` (`src/api.ts`).
+- **PostgreSQL 17** chạy bằng Docker (dev) hoặc dịch vụ host như Neon/Supabase/Render (`TURNSYNC_DB_URL`).
 - **Tauri 2** chỉ còn là cửa sổ desktop bọc giao diện web (không có SQL trong Rust), trỏ tới cùng server.
 - Không dùng thư viện UI, state hay test nào. Test chạy bằng `node --test` (`pnpm test`).
 
@@ -16,7 +16,7 @@
 Cần: **Node 22** + **pnpm**, **Docker**. Chỉ bản desktop mới cần thêm **Rust** (`brew install rust`) và Xcode Command Line Tools.
 
 ```bash
-docker compose up -d      # SQL Server tại localhost:1433, lần đầu khoảng 1 phút (healthcheck)
+docker compose up -d      # PostgreSQL tại localhost:5432
 pnpm install
 pnpm dev                  # web + API tại http://localhost:1420, tự tạo database `turnsync` và chạy migration
 ```
@@ -27,14 +27,15 @@ Lần đầu mở app:
 2. Trong tab **Accounts**, tạo tài khoản staff cho từng vai trò cần thử (ví dụ `ramp1` role Ramp, `occ1` role OCC).
 3. Đăng xuất, đăng nhập bằng **Airport staff**. **Dữ liệu mẫu (8 chuyến bay) chỉ được nạp khi một tài khoản staff đăng nhập lần đầu**, đăng nhập admin thì chưa có chuyến bay nào.
 
-`docker compose up` có `ACCEPT_EULA=Y` (SQL Server Developer, chỉ để phát triển) và chạy image amd64 qua giả lập trên Apple Silicon.
+`docker-compose.yml` chạy image `postgres:17` (có bản arm64, chạy thẳng trên Apple Silicon).
 
 ### Biến môi trường kết nối database
 
 | Biến | Mặc định |
 |---|---|
-| `TURNSYNC_DB_HOST` / `TURNSYNC_DB_PORT` | `localhost` / `1433` |
-| `TURNSYNC_DB_USER` / `TURNSYNC_DB_PASSWORD` | `sa` / `TurnSync_Dev1!` (chỉ để dev, đổi ở mọi nơi khác) |
+| `TURNSYNC_DB_URL` | không đặt. Chuỗi kết nối đầy đủ (Neon, Supabase, Render…); khi có thì bỏ qua các biến dưới và database phải có sẵn. |
+| `TURNSYNC_DB_HOST` / `TURNSYNC_DB_PORT` | `localhost` / `5432` |
+| `TURNSYNC_DB_USER` / `TURNSYNC_DB_PASSWORD` | `postgres` / `TurnSync_Dev1!` (chỉ để dev, đổi ở mọi nơi khác) |
 | `TURNSYNC_DB_NAME` | `turnsync` |
 
 Biến môi trường do **server Node** đọc (`server/sql.ts`). `TZ` mặc định `Asia/Ho_Chi_Minh` (giờ CSV và nhật ký).
@@ -49,7 +50,7 @@ Biến môi trường do **server Node** đọc (`server/sql.ts`). `TZ` mặc đ
 | Kiểm tra kiểu TypeScript | `pnpm exec tsc --noEmit` |
 | Test (không cần database) | `pnpm test` |
 | Build bản cài đặt desktop | `pnpm tauri build --config '{"build":{"frontendDist":"https://URL-server"}}'` |
-| Mở SQL trên container | `docker exec -it airport-mis-mssql-1 /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'TurnSync_Dev1!' -d turnsync` |
+| Mở SQL trên container | `docker exec -it airport-mis-postgres-1 psql -U postgres -d turnsync` |
 | Dừng database (giữ dữ liệu) | `docker compose down` |
 
 Đừng chạy `docker compose down -v`: lệnh này xóa cả volume dữ liệu.
@@ -66,30 +67,30 @@ src/
   Logo.tsx, icons.tsx, App.css
 server/
   api.ts            bảng RPC: kiểm tra đối số, nạp chuyến theo id, giờ lấy từ đồng hồ server
-  http.ts           POST /api/<tên>, cookie phiên (HttpOnly, SameSite=Strict), kiểm tra tài khoản mỗi request
+  http.ts           POST /api/<tên>, phiên bằng bearer token (bảng `sessions` chỉ lưu SHA-256), CORS theo `TURNSYNC_ALLOWED_ORIGINS`, kiểm tra tài khoản mỗi request
   main.ts           bản production: phục vụ dist/ và /api
-  db.ts             toàn bộ câu SQL (T-SQL) và kiểm tra quyền + ghi nhật ký cho mỗi lần ghi
-  sql.ts            kết nối SQL Server (mssql), chạy migration
+  db.ts             toàn bộ câu SQL (PostgreSQL) và kiểm tra quyền + ghi nhật ký cho mỗi lần ghi
+  sql.ts            kết nối PostgreSQL (pg), tạo database khi chạy local, chạy migration
   session.ts        người dùng của request hiện tại (AsyncLocalStorage), requireRole(), asSystem()
   engine.ts         vòng tính TOBT tự động và phân bổ nhân sự/thiết bị (chạy trong `poll`)
   seed.ts           dữ liệu mẫu
   migrations/       001_initial.sql, 002_users.sql …
 src-tauri/          vỏ desktop Tauri (không có logic)
-docker-compose.yml  SQL Server cho dev
+docker-compose.yml  PostgreSQL cho dev
 public/logo*.svg, assets/app-icon.png   logo và nguồn của icon ứng dụng
 docs/               hướng dẫn sử dụng
 ```
 
 ## Cách dữ liệu đi qua hệ thống
 
-1. Màn hình gọi `api.<tên>(…)` (`src/api.ts`) → `POST /api/<tên>` → `server/http.ts` (phiên) → `server/api.ts` (kiểm tra đối số) → `server/db.ts` (quyền + SQL) → SQL Server. Giờ ghi nhận lấy từ đồng hồ server.
+1. Màn hình gọi `api.<tên>(…)` (`src/api.ts`) → `POST /api/<tên>` → `server/http.ts` (phiên) → `server/api.ts` (kiểm tra đối số) → `server/db.ts` (quyền + SQL) → PostgreSQL. Giờ ghi nhận lấy từ đồng hồ server.
 2. `App.tsx` gọi `api.poll()` **mỗi giây** (màn Ramp: **10 giây**, hoặc khi bấm nút đồng bộ). Mỗi lần `poll` chạy `runEngine` (`server/engine.ts`) trên server: tính lại TOBT cho các chuyến đang hoạt động (đổi 2–5 phút thì tự gửi, trên 5 phút chờ Turnaround Control xác nhận) và phân bổ nhân sự/thiết bị cho chuyến mới.
 3. Nguồn dữ liệu hiện có: OCC nhập CSV hoặc sửa tay, Ramp/Load Control/Captain thao tác trên màn hình, còn A-CDM, DCS, OCC, AMOS đều **mô phỏng**. Chưa có tích hợp hệ thống thật.
 
 ## Quy ước khi viết code
 
 - **Quy tắc nghiệp vụ nằm trong `src/logic.ts`** (dùng chung cho server và giao diện) dưới dạng hàm thuần, kèm test trong `logic.test.ts`. Không đặt quy tắc trong component.
-- **SQL:** chỉ nằm ở `server/db.ts`, T-SQL, tham số dạng `$1, $2…` (`server/sql.ts` đổi thành `@P1…`). Mỗi hàm mới trong `server/api.ts` phải kiểm tra đối số (dữ liệu từ mạng) và chỉ hàm trong `PUBLIC` mới gọi được khi chưa đăng nhập. Không nối chuỗi với dữ liệu người dùng. Thời gian là epoch mili giây (`BIGINT`). Cột `at` phải viết `[at]`.
+- **SQL:** chỉ nằm ở `server/db.ts`, SQL của PostgreSQL, tham số dạng `$1, $2…`. Cột `at` viết `"at"`. Tham số trong `INSERT … SELECT $1…` phải ép kiểu (`$1::int`), nếu không Postgres coi là text. Mỗi hàm mới trong `server/api.ts` phải kiểm tra đối số (dữ liệu từ mạng) và chỉ hàm trong `PUBLIC` mới gọi được khi chưa đăng nhập. Không nối chuỗi với dữ liệu người dùng. Thời gian là epoch mili giây (`BIGINT`, `sql.ts` đổi sang `number`).
 - **Đổi schema:** thêm file `server/migrations/00N_*.sql` (tự được nạp theo tên file). Không sửa file migration đã chạy.
 - **Mỗi hàm ghi trong `server/db.ts`** bắt đầu bằng `requireRole("<hành động>")` và kết thúc bằng một dòng `audit(...)`. Quyền của từng vai trò nằm ở `PERMS` trong `logic.ts`. Việc do chính app làm (seed, engine) chạy trong `asSystem(...)`.
 - **Thêm vai trò mới:** thêm vào `ROLES`, `PERMS` (và `Action` nếu cần) trong `logic.ts`, thêm màn hình vào `VIEWS` và `AREA` ở `App.tsx`.
@@ -111,7 +112,8 @@ Nếu đổi SQL hoặc giao diện, chạy thật `docker compose up -d` + `pnp
 
 - **Giai đoạn 1–4 (FR1–FR9) xong**, giai đoạn 5 (FR10: ngoại tuyến, nhiều thiết bị) chưa quyết định, xem `PLAN.md`.
 - **Không có app iOS/Android:** điện thoại/máy tính bảng dùng trình duyệt (mở địa chỉ server, nên dùng HTTPS).
-- **Phiên đăng nhập nằm trong bộ nhớ server** (restart là đăng xuất hết; chạy nhiều instance cần bảng sessions). Chưa có giới hạn tần suất theo IP.
+- **Phiên đăng nhập:** token lưu ở `localStorage` của trình duyệt (cần thiết khi web và API khác site; Safari chặn cookie bên thứ ba), nên một lỗi XSS có thể lấy được token. Chưa có giới hạn tần suất theo IP.
+- **Triển khai:** web trên Firebase Hosting (`vj-turnsync-1129`), API trên Render (`render.yaml`, gói free ngủ sau ~15 phút), database trên Supabase. Xem README mục Deploy.
 - **Chưa làm so với prototype:** Undo, "Simulate no signal" (hàng đợi ngoại tuyến), Play/+1 min, MACTOW/trim, NOTOC có cấu trúc, Query Load Control, các menu Stands/GSE fleet/Staff roster.
 - Chưa có chức năng đặt lại mật khẩu (nhờ admin tạo tài khoản mới).
 - Mới build và chạy thử trên macOS Apple Silicon. Windows và Linux chưa thử. Chữ ký loadsheet và mật khẩu băm trên server nên không cần HTTPS cho Web Crypto ở trình duyệt.
@@ -121,7 +123,7 @@ Nếu đổi SQL hoặc giao diện, chạy thật `docker compose up -d` + `pnp
 
 | Hiện tượng | Cách xử lý |
 |---|---|
-| Banner báo không nối được SQL Server | Chạy `docker compose up -d`, đợi healthcheck. |
+| Banner báo không nối được database | Chạy `docker compose up -d`, đợi healthcheck. |
 | Đổi icon nhưng app vẫn hiện icon cũ | Cargo không tự biên dịch lại khi chỉ đổi icon: `touch src-tauri/src/lib.rs` rồi chạy lại. Dock macOS còn lưu đệm: `killall Dock`. |
 | Cổng 1420 bị chiếm | Một `vite` cũ còn chạy: `pkill -f vite`. |
 | Không thấy chuyến bay nào | Dữ liệu mẫu nạp khi staff đăng nhập lần đầu, hoặc OCC → "Reset demo data" (xóa hết chuyến bay rồi nạp lại). |

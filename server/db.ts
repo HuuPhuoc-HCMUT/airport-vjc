@@ -20,18 +20,18 @@ const label = (key: string) => TASKS.find((t) => t.key === key)?.label ?? key;
 const clock = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
 
 async function audit(actor: string, action: string, flightId: number | null, detail: string, at = Date.now()) {
-  await execute("INSERT INTO audit_log ([at], actor, action, flight_id, detail) VALUES ($1,$2,$3,$4,$5)", [at, actor, action, flightId, detail.slice(0, 500)]);
+  await execute('INSERT INTO audit_log ("at", actor, action, flight_id, detail) VALUES ($1,$2,$3,$4,$5)', [at, actor, action, flightId, detail.slice(0, 500)]);
 }
 
 export type AuditEntry = { id: number; at: number; actor: string; action: string; detail: string };
 export const listAudit = (limit = 200) => {
   requireRole("user_manage"); // the audit trail is admin-only
-  return select<AuditEntry>(`SELECT TOP ${Math.floor(limit)} id, [at], actor, action, detail FROM audit_log ORDER BY id DESC`);
+  return select<AuditEntry>(`SELECT id, "at", actor, action, detail FROM audit_log ORDER BY id DESC LIMIT ${Math.floor(limit)}`);
 };
 
 // What happened to one flight, newest first (Turnaround Control timeline).
 export const flightTimeline = (flightId: number) =>
-  select<AuditEntry>("SELECT TOP 12 id, [at], actor, action, detail FROM audit_log WHERE flight_id=$1 ORDER BY id DESC", [flightId]);
+  select<AuditEntry>(`SELECT id, "at", actor, action, detail FROM audit_log WHERE flight_id=$1 ORDER BY id DESC LIMIT 12`, [flightId]);
 
 // ---- flights and milestones (FR1, FR2) ----
 
@@ -55,8 +55,7 @@ export async function importFlights(rows: FlightRow[]): Promise<number> {
   for (const r of rows) {
     const res = await execute(
       `INSERT INTO flights (flight_no, route, reg, ac_type, stand, sta, std, eta, pax_adult, pax_child, pax_infant, bags)
-       SELECT $1,$2,$3,$4,$5,$6,$7,$6,$8,$9,$10,$11
-       WHERE NOT EXISTS (SELECT 1 FROM flights WHERE flight_no = $1 AND std = $7)`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$6,$8,$9,$10,$11) ON CONFLICT (flight_no, std) DO NOTHING`,
       [r.flight_no, r.route, r.reg, r.ac_type, r.stand, r.sta, r.std, r.pax_adult, r.pax_child, r.pax_infant, r.bags],
     );
     added += res.rowsAffected;
@@ -80,9 +79,8 @@ export async function setOnBlock(f: Flight, at: number) {
 export async function startTask(f: Flight, task: string, at: number) {
   const actor = requireRole("milestone");
   await execute(
-    `MERGE milestones WITH (HOLDLOCK) AS t USING (SELECT $1 AS flight_id, $2 AS task) AS s ON t.flight_id = s.flight_id AND t.task = s.task
-     WHEN MATCHED THEN UPDATE SET started_at = COALESCE(t.started_at, $3)
-     WHEN NOT MATCHED THEN INSERT (flight_id, task, started_at) VALUES (s.flight_id, s.task, $3);`,
+    `INSERT INTO milestones (flight_id, task, started_at) VALUES ($1,$2,$3)
+     ON CONFLICT (flight_id, task) DO UPDATE SET started_at = COALESCE(milestones.started_at, EXCLUDED.started_at)`,
     [f.id, task, at],
   );
   await audit(actor, "task_start", f.id, `${f.flight_no} ${label(task)} started ${clock(at)}`, at);
@@ -91,9 +89,8 @@ export async function startTask(f: Flight, task: string, at: number) {
 export async function finishTask(f: Flight, task: string, at: number) {
   const actor = requireRole("milestone");
   await execute(
-    `MERGE milestones WITH (HOLDLOCK) AS t USING (SELECT $1 AS flight_id, $2 AS task) AS s ON t.flight_id = s.flight_id AND t.task = s.task
-     WHEN MATCHED THEN UPDATE SET started_at = COALESCE(t.started_at, $3), finished_at = $3
-     WHEN NOT MATCHED THEN INSERT (flight_id, task, started_at, finished_at) VALUES (s.flight_id, s.task, $3, $3);`,
+    `INSERT INTO milestones (flight_id, task, started_at, finished_at) VALUES ($1,$2,$3,$3)
+     ON CONFLICT (flight_id, task) DO UPDATE SET started_at = COALESCE(milestones.started_at, EXCLUDED.started_at), finished_at = EXCLUDED.finished_at`,
     [f.id, task, at],
   );
   await audit(actor, "task_finish", f.id, `${f.flight_no} ${label(task)} finished ${clock(at)}`, at);
@@ -116,7 +113,7 @@ export type AcdmEntry = {
 export async function sendTobt(f: Flight, tobt: number, tsat: number, slotLost: boolean, source: "auto" | "confirmed", at: number) {
   const actor = source === "auto" ? "system" : requireRole("tobt_confirm");
   await execute(
-    "INSERT INTO acdm_log (flight_id, old_tobt, tobt, tsat, slot_lost, source, [at]) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+    'INSERT INTO acdm_log (flight_id, old_tobt, tobt, tsat, slot_lost, source, "at") VALUES ($1,$2,$3,$4,$5,$6,$7)',
     [f.id, f.tobt, tobt, tsat, slotLost, source, at],
   );
   await execute("UPDATE flights SET tobt=$1, tobt_sent_at=$2, tsat=$3 WHERE id=$4", [tobt, at, tsat, f.id]);
@@ -124,7 +121,7 @@ export async function sendTobt(f: Flight, tobt: number, tsat: number, slotLost: 
 }
 
 export const listAcdmLog = () =>
-  select<AcdmEntry>("SELECT TOP 100 l.*, f.flight_no FROM acdm_log l JOIN flights f ON f.id = l.flight_id ORDER BY l.id DESC");
+  select<AcdmEntry>("SELECT l.*, f.flight_no FROM acdm_log l JOIN flights f ON f.id = l.flight_id ORDER BY l.id DESC LIMIT 100");
 
 // ---- departure, delay codes (FR9) and IATA messages (FR8) ----
 
@@ -136,9 +133,8 @@ export async function recordDeparture(f: Flight, at: number, delay?: Delay) {
   const actor = requireRole("departure");
   if (delay)
     await execute(
-      `MERGE delays WITH (HOLDLOCK) AS t USING (SELECT $1 AS flight_id) AS s ON t.flight_id = s.flight_id
-       WHEN MATCHED THEN UPDATE SET iata_code=$2, minutes=$3, task=$4, note=$5
-       WHEN NOT MATCHED THEN INSERT (flight_id, iata_code, minutes, task, note) VALUES ($1,$2,$3,$4,$5);`,
+      `INSERT INTO delays (flight_id, iata_code, minutes, task, note) VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (flight_id) DO UPDATE SET iata_code=EXCLUDED.iata_code, minutes=EXCLUDED.minutes, task=EXCLUDED.task, note=EXCLUDED.note`,
       [f.id, delay.code, delay.minutes, delay.task, delay.note],
     );
   const fig = f.loadsheet
@@ -146,7 +142,7 @@ export async function recordDeparture(f: Flight, at: number, delay?: Delay) {
     : { adult: f.pax_adult, child: f.pax_child, infant: f.pax_infant, bags: f.bags, bag_kg: f.bags * MASS.bag };
   for (const m of buildMessages({ flight_no: f.flight_no, route: f.route, reg: f.reg, off_block: at, ...fig, delay: delay ?? null }))
     await execute(
-      "INSERT INTO messages (flight_id, type, body, created_at) SELECT $1,$2,$3,$4 WHERE NOT EXISTS (SELECT 1 FROM messages WHERE flight_id = $1 AND type = $2)",
+      "INSERT INTO messages (flight_id, type, body, created_at) VALUES ($1,$2,$3,$4) ON CONFLICT (flight_id, type) DO NOTHING",
       [f.id, m.type, m.body, at],
     );
   await execute("UPDATE flights SET off_block=$1 WHERE id=$2", [at, f.id]);
@@ -160,7 +156,7 @@ export const listDelays = () =>
 
 export type MessageRow = { id: number; type: string; body: string; created_at: number; flight_no: string };
 export const listMessages = () =>
-  select<MessageRow>("SELECT TOP 40 m.id, m.type, m.body, m.created_at, f.flight_no FROM messages m JOIN flights f ON f.id = m.flight_id ORDER BY m.id DESC");
+  select<MessageRow>("SELECT m.id, m.type, m.body, m.created_at, f.flight_no FROM messages m JOIN flights f ON f.id = m.flight_id ORDER BY m.id DESC LIMIT 40");
 
 // ---- eLoadsheet (FR5) and captain signature (FR6) ----
 
@@ -176,8 +172,9 @@ export async function sendLoadsheet(f: Flight, figures: string, zfw: number, tow
   const actor = requireRole("loadsheet_send");
   const voided = await execute("UPDATE loadsheets SET status='void' WHERE flight_id=$1 AND status IN ('sent','signed')", [f.id]);
   const [row] = await select<{ version: number }>(
-    `INSERT INTO loadsheets (flight_id, version, figures, zfw, tow, notoc, status, sent_at) OUTPUT INSERTED.version
-     SELECT $1, COALESCE(MAX(version), 0) + 1, $2, $3, $4, $5, 'sent', $6 FROM loadsheets WHERE flight_id=$1`,
+    `INSERT INTO loadsheets (flight_id, version, figures, zfw, tow, notoc, status, sent_at)
+     SELECT $1::int, COALESCE(MAX(version), 0) + 1, $2::text, $3::int, $4::int, $5::text, 'sent', $6::bigint FROM loadsheets WHERE flight_id=$1::int
+     RETURNING version`,
     [f.id, figures, zfw, tow, notoc, at],
   );
   if (voided.rowsAffected) await audit(actor, "loadsheet_voided", f.id, `${f.flight_no}: earlier version(s) voided by v${row.version}`, at);
@@ -204,13 +201,13 @@ export const listAssignments = () => select<Booking>("SELECT flight_id, resource
 export async function ensurePool() {
   if ((await listResources()).length) return;
   for (const r of POOL)
-    await execute("INSERT INTO resources (kind, type, name) SELECT $1,$2,$3 WHERE NOT EXISTS (SELECT 1 FROM resources WHERE name = $3)", [r.kind, r.type, r.name]);
+    await execute("INSERT INTO resources (kind, type, name) VALUES ($1,$2,$3) ON CONFLICT (name) DO NOTHING", [r.kind, r.type, r.name]);
 }
 
 // System allocation of a new turnaround; the PK makes a repeat harmless.
 export async function assign(flightId: number, resourceIds: number[]) {
   for (const id of resourceIds)
-    await execute("INSERT INTO assignments (flight_id, resource_id) SELECT $1,$2 WHERE NOT EXISTS (SELECT 1 FROM assignments WHERE flight_id=$1 AND resource_id=$2)", [flightId, id]);
+    await execute("INSERT INTO assignments (flight_id, resource_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [flightId, id]);
 }
 
 export async function reassignAll(moves: Move[], label: string) {
@@ -242,7 +239,7 @@ export async function createFirstAdmin(username: string, password: string) {
   checkNewAccount(username, password);
   const salt = randomHex();
   const res = await execute(
-    "INSERT INTO users (username, kind, role, salt, hash, created_at) SELECT $1,'admin',NULL,$2,$3,$4 WHERE NOT EXISTS (SELECT 1 FROM users)",
+    "INSERT INTO users (username, kind, role, salt, hash, created_at) SELECT $1::text,'admin',NULL,$2::text,$3::text,$4::bigint WHERE NOT EXISTS (SELECT 1 FROM users)",
     [username, salt, await hashPassword(password, salt), Date.now()],
   );
   if (!res.rowsAffected) throw new Error("An account already exists. Sign in instead.");
@@ -271,7 +268,7 @@ export async function setUserActive(u: UserRow, active: boolean) {
   const actor = requireRole("user_manage");
   if (u.username === actor) throw new Error("You cannot disable your own account.");
   const res = await execute(
-    `UPDATE users SET active=$2 WHERE id=$1 AND ($2 = 1 OR NOT (kind='admin' AND (SELECT COUNT(*) FROM users WHERE kind='admin' AND active=1) <= 1))`,
+    `UPDATE users SET active=$2 WHERE id=$1 AND ($2 OR NOT (kind='admin' AND (SELECT COUNT(*) FROM users WHERE kind='admin' AND active) <= 1))`,
     [u.id, active],
   );
   if (!res.rowsAffected) throw new Error("The last active admin cannot be disabled.");
@@ -310,10 +307,10 @@ export async function systemStats() {
   requireRole("user_manage");
   const [r] = await select<Record<string, number | string>>(
     `SELECT (SELECT COUNT(*) FROM flights WHERE off_block IS NULL) AS flights_active, (SELECT COUNT(*) FROM flights WHERE off_block IS NOT NULL) AS flights_departed,
-            (SELECT COUNT(*) FROM users WHERE active=1) AS users_active, (SELECT COUNT(*) FROM users WHERE active=0) AS users_disabled,
+            (SELECT COUNT(*) FROM users WHERE active) AS users_active, (SELECT COUNT(*) FROM users WHERE NOT active) AS users_disabled,
             (SELECT COUNT(*) FROM loadsheets WHERE status='signed') AS loadsheets_signed, (SELECT COUNT(*) FROM messages) AS messages,
             (SELECT COUNT(*) FROM delays) AS delays, (SELECT COUNT(*) FROM audit_log) AS audit_rows,
             (SELECT COUNT(*) FROM audit_log WHERE action='login_failed') AS failed_logins,
-            CAST(SERVERPROPERTY('ProductVersion') AS NVARCHAR(32)) AS sql_version`);
+            current_setting('server_version') AS sql_version`);
   return r;
 }

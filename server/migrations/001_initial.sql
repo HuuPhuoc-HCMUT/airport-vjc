@@ -1,13 +1,13 @@
--- VJ TurnSync schema (SQL Server). Times are epoch milliseconds (BIGINT).
+-- VJ TurnSync schema (PostgreSQL). Times are epoch milliseconds (BIGINT).
 -- Applied once by the migration runner in server/sql.ts; add 002_*.sql for later changes, never edit an applied file.
 
 CREATE TABLE flights (
-    id INT IDENTITY(1,1) PRIMARY KEY,
-    flight_no NVARCHAR(10) NOT NULL,
-    route NVARCHAR(16) NOT NULL,
-    reg NVARCHAR(16) NOT NULL,
-    ac_type NVARCHAR(8) NOT NULL DEFAULT 'A321',
-    stand NVARCHAR(8) NOT NULL,
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    flight_no VARCHAR(10) NOT NULL,
+    route VARCHAR(16) NOT NULL,
+    reg VARCHAR(16) NOT NULL,
+    ac_type VARCHAR(8) NOT NULL DEFAULT 'A321',
+    stand VARCHAR(8) NOT NULL,
     sta BIGINT NOT NULL,
     std BIGINT NOT NULL,
     eta BIGINT NOT NULL,
@@ -25,61 +25,61 @@ CREATE TABLE flights (
 
 CREATE TABLE milestones (
     flight_id INT NOT NULL REFERENCES flights(id) ON DELETE CASCADE,
-    task NVARCHAR(32) NOT NULL,
+    task VARCHAR(32) NOT NULL,
     started_at BIGINT NULL,
     finished_at BIGINT NULL,
     PRIMARY KEY (flight_id, task)
 );
 
 CREATE TABLE acdm_log (
-    id INT IDENTITY(1,1) PRIMARY KEY,
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     flight_id INT NOT NULL REFERENCES flights(id) ON DELETE CASCADE,
     old_tobt BIGINT NULL,
     tobt BIGINT NOT NULL,
     tsat BIGINT NOT NULL,
-    slot_lost BIT NOT NULL DEFAULT 0,
-    source NVARCHAR(16) NOT NULL,
-    [at] BIGINT NOT NULL
+    slot_lost BOOLEAN NOT NULL DEFAULT FALSE,
+    source VARCHAR(16) NOT NULL,
+    "at" BIGINT NOT NULL
 );
 
 CREATE TABLE delays (
     flight_id INT PRIMARY KEY REFERENCES flights(id) ON DELETE CASCADE,
-    iata_code NVARCHAR(4) NOT NULL,
+    iata_code VARCHAR(4) NOT NULL,
     minutes INT NOT NULL,
-    task NVARCHAR(32) NULL,
-    note NVARCHAR(500) NULL
+    task VARCHAR(32) NULL,
+    note VARCHAR(500) NULL
 );
 
 CREATE TABLE loadsheets (
-    id INT IDENTITY(1,1) PRIMARY KEY,
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     flight_id INT NOT NULL REFERENCES flights(id) ON DELETE CASCADE,
     version INT NOT NULL,
-    figures NVARCHAR(MAX) NOT NULL,
+    figures TEXT NOT NULL,
     zfw INT NOT NULL,
     tow INT NOT NULL,
-    notoc NVARCHAR(500) NOT NULL,
-    status NVARCHAR(8) NOT NULL CHECK (status IN ('sent', 'signed', 'void')),
+    notoc VARCHAR(500) NOT NULL,
+    status VARCHAR(8) NOT NULL CHECK (status IN ('sent', 'signed', 'void')),
     sent_at BIGINT NOT NULL,
-    signed_by NVARCHAR(100) NULL,
+    signed_by VARCHAR(100) NULL,
     signed_at BIGINT NULL,
-    sig_hash NVARCHAR(64) NULL,
+    sig_hash VARCHAR(64) NULL,
     CONSTRAINT uq_loadsheets UNIQUE (flight_id, version)
 );
 
 CREATE TABLE audit_log (
-    id INT IDENTITY(1,1) PRIMARY KEY,
-    [at] BIGINT NOT NULL,
-    actor NVARCHAR(100) NOT NULL,
-    action NVARCHAR(32) NOT NULL,
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    "at" BIGINT NOT NULL,
+    actor VARCHAR(100) NOT NULL,
+    action VARCHAR(32) NOT NULL,
     flight_id INT NULL REFERENCES flights(id) ON DELETE SET NULL,
-    detail NVARCHAR(500) NOT NULL
+    detail VARCHAR(500) NOT NULL
 );
 
 CREATE TABLE resources (
-    id INT IDENTITY(1,1) PRIMARY KEY,
-    kind NVARCHAR(8) NOT NULL CHECK (kind IN ('staff', 'gse')),
-    type NVARCHAR(32) NOT NULL,
-    name NVARCHAR(64) NOT NULL UNIQUE
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    kind VARCHAR(8) NOT NULL CHECK (kind IN ('staff', 'gse')),
+    type VARCHAR(32) NOT NULL,
+    name VARCHAR(64) NOT NULL UNIQUE
 );
 
 CREATE TABLE assignments (
@@ -89,18 +89,27 @@ CREATE TABLE assignments (
 );
 
 CREATE TABLE messages (
-    id INT IDENTITY(1,1) PRIMARY KEY,
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     flight_id INT NOT NULL REFERENCES flights(id) ON DELETE CASCADE,
-    type NVARCHAR(4) NOT NULL,
-    body NVARCHAR(MAX) NOT NULL,
+    type VARCHAR(4) NOT NULL,
+    body TEXT NOT NULL,
     created_at BIGINT NOT NULL,
     CONSTRAINT uq_messages UNIQUE (flight_id, type)
 );
 
-CREATE TABLE role_pins (
-    role NVARCHAR(32) PRIMARY KEY,
-    salt NVARCHAR(64) NOT NULL,
-    hash NVARCHAR(64) NOT NULL,
+-- kind = 'admin' (manages accounts) or 'staff' (one operational role).
+CREATE TABLE users (
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    username VARCHAR(32) NOT NULL UNIQUE,
+    kind VARCHAR(8) NOT NULL CHECK (kind IN ('admin', 'staff')),
+    role VARCHAR(32) NULL,
+    salt VARCHAR(64) NOT NULL,
+    hash VARCHAR(64) NOT NULL,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at BIGINT NOT NULL,
+    created_by VARCHAR(32) NULL,
+    last_login BIGINT NULL,
     fails INT NOT NULL DEFAULT 0,
-    locked_until BIGINT NOT NULL DEFAULT 0
+    locked_until BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT ck_users_role CHECK ((kind = 'admin' AND role IS NULL) OR (kind = 'staff' AND role IS NOT NULL))
 );

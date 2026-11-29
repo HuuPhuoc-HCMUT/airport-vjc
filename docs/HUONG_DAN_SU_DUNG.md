@@ -158,7 +158,7 @@ Có ba tab:
   - **Danh sách tài khoản** (bên phải): bấm **Disable** để khóa hoặc **Enable** để mở lại. Tài khoản bị khóa không đăng nhập được.
   - Bạn **không thể khóa chính mình** và **không thể khóa admin cuối cùng đang hoạt động**.
 - **Audit trail:** nhật ký mọi hành động: đăng nhập, đăng nhập thất bại, tạo và khóa tài khoản, mọi thao tác ghi dữ liệu. Có bộ lọc theo loại hành động và tự cập nhật mỗi 5 giây. Chỉ admin xem được tab này.
-- **System:** các con số tổng quan (số chuyến, tài khoản, loadsheet đã ký, tin nhắn, số lần đăng nhập thất bại, phiên bản SQL Server).
+- **System:** các con số tổng quan (số chuyến, tài khoản, loadsheet đã ký, tin nhắn, số lần đăng nhập thất bại, phiên bản PostgreSQL).
 
 Admin **không** thao tác nghiệp vụ quay đầu (không bấm task, không ký loadsheet…). Cần việc đó thì tạo tài khoản staff riêng.
 
@@ -195,7 +195,7 @@ Admin **không** thao tác nghiệp vụ quay đầu (không bấm task, không 
 
 | Hiện tượng | Cách xử lý |
 |---|---|
-| Banner đỏ "Cannot reach SQL Server…" | Cơ sở dữ liệu chưa chạy. Chạy `docker compose up -d` rồi đợi khoảng 1 phút. |
+| Banner đỏ báo không nối được database | Cơ sở dữ liệu chưa chạy. Chạy `docker compose up -d` rồi đợi vài giây. |
 | Tài khoản bị khóa 60 giây | Đã nhập sai mật khẩu 5 lần. Đợi hết thời gian. |
 | "This account is disabled" | Nhờ admin bấm **Enable**. |
 | Quên mật khẩu | Nhờ admin tạo tài khoản mới (chưa có chức năng đặt lại). |
