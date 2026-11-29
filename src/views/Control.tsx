@@ -24,7 +24,8 @@ function Gantt({ f, now }: { f: Flight; now: number }) {
   const end = Math.max(f.std, predictTobt(f, now)) + 10 * MIN;
   const pos = (t: number) => `${Math.min(100, Math.max(0, ((t - base) / (end - base)) * 100))}%`;
   const ticks: number[] = [];
-  for (let t = Math.ceil(base / (5 * MIN)) * 5 * MIN; t <= end; t += 5 * MIN) ticks.push(t);
+  const step = Math.ceil((end - base) / (5 * MIN) / 6) * 5 * MIN; // about six labels, on 5-minute marks, so they never overlap on a phone
+  for (let t = Math.ceil(base / step) * step; t <= end; t += step) ticks.push(t);
   const label: Record<string, string> = { pending: "Planned", running: "In progress", done: "Done", late: "Late" };
   return (
     <section className="card">
