@@ -1,4 +1,5 @@
-import { Card, MessageBar, MessageBarBody } from "@fluentui/react-components";
+import { Badge, Card, MessageBar, MessageBarBody, Textarea } from "@fluentui/react-components";
+import { Send20Regular } from "@fluentui/react-icons";
 import { ErrorNotice } from "./widgets";
 import { Field, Input } from "@fluentui/react-components";
 import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@fluentui/react-components";
@@ -48,7 +49,7 @@ function Form({ f, refresh }: { f: Flight; refresh: () => Promise<void> }) {
             ))}
             <Field label="Bag weight kg"><Input type="number" min={0} placeholder={`auto: bags × ${MASS.bag}`} value={v.bag_kg} onChange={set("bag_kg")} /></Field>
             <Field label="Take-off fuel kg"><Input type="number" min={0} value={String(v.fuel_kg)} onChange={set("fuel_kg")} /></Field>
-            <Field className="wide" label="NOTOC"><Input maxLength={500} value={notoc} onChange={(e) => setNotoc(e.target.value)} /></Field>
+            <Field className="wide" label="NOTOC"><Textarea maxLength={500} resize="vertical" value={notoc} onChange={(_, data) => setNotoc(data.value)} /></Field>
           </div>
         </Card>
         <Card className="card">
@@ -59,7 +60,7 @@ function Form({ f, refresh }: { f: Flight; refresh: () => Promise<void> }) {
           {calc.issues.map((i) => <MessageBar key={i} intent="error"><MessageBarBody>{i}</MessageBarBody></MessageBar>)}
           {live?.status === "signed" && <MessageBar intent="warning"><MessageBarBody>v{live.version} is signed by {live.signed_by}. Sending a new version voids that signature.</MessageBarBody></MessageBar>}
           {err && <ErrorNotice>{err}</ErrorNotice>}
-          <Button data-tour="send" appearance="primary" size="large" className="big" disabled={!canSend} onClick={send}>Send to captain's EFB</Button>
+          <Button data-tour="send" appearance="primary" size="large" className="big" icon={<Send20Regular />} disabled={!canSend} onClick={send}>Send to captain's EFB</Button>
         </Card>
       </div>
       <Card className="card">
@@ -69,7 +70,7 @@ function Form({ f, refresh }: { f: Flight; refresh: () => Promise<void> }) {
           <TableBody>
             {history.map((h) => (
               <TableRow key={h.id}><TableCell>v{h.version}</TableCell><TableCell>{hhmm(h.sent_at)}</TableCell><TableCell>{h.zfw}</TableCell><TableCell>{h.tow}</TableCell>
-                <TableCell>{h.status}{h.signed_by ? ` · ${h.signed_by} ${hhmm(h.signed_at!)}` : ""}</TableCell></TableRow>
+                <TableCell><Badge appearance="tint" color={h.status === "signed" ? "success" : "informative"}>{h.status}</Badge>{h.signed_by ? ` · ${h.signed_by} ${hhmm(h.signed_at!)}` : ""}</TableCell></TableRow>
             ))}
             {history.length === 0 && <TableRow><TableCell colSpan={5} className="hint">No loadsheet sent yet.</TableCell></TableRow>}
           </TableBody>

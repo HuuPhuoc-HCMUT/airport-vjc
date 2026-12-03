@@ -1,5 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { briefingIssues, etaChanges } from "./logic.ts";
+
+test("briefing draft validates required data, calendar dates and local time", () => {
+  const draft = { coordinator: "Nguyen", date: "2026-12-03", time: "10:30", stand: "12", note: "Monitor boarding" };
+  assert.deepEqual(briefingIssues(draft), []);
+  assert.equal(briefingIssues({ ...draft, coordinator: " ", date: "2026-02-30", time: "24:00", stand: " ", note: "x".repeat(501) }).length, 5);
+  assert.deepEqual(briefingIssues({ ...draft, date: "2028-02-29" }), []);
+  assert.equal(briefingIssues({ ...draft, date: "invalid" }).length, 1);
+});
 import { MIN, TASKS, taskState, parseScheduleCsv, windowAtRisk, predictTobt, tobtAction, simulateTsat, worstOverrun, suggestDelayCode, delayReport, calcLoadsheet, signatureHash, verifySignature, can, validUsername, validPassword, hashPassword, findConflicts, planReassign, allocate, buildMessages, POOL, NEEDS, stageOf, rampEvents, TOUR, tourStep, tourFlight, tourFlightNo, isGuest } from "./logic.ts";
 
 const t = (key: string) => TASKS.find((x) => x.key === key)!;
@@ -50,6 +59,22 @@ test("parseScheduleCsv: duplicate flight is reported, first kept", () => {
 test("windowAtRisk: true when ETA leaves under 30 minutes", () => {
   assert.equal(windowAtRisk(ob, ob + 30 * MIN), false);
   assert.equal(windowAtRisk(ob, ob + 29 * MIN), true);
+});
+
+test("etaChanges: reports active flight ETA edits once, not initial or new flights", () => {
+  const original = { id: 1, flight_no: "VJ123", eta: ob, off_block: null };
+  const updated = { ...original, eta: ob + 10 * MIN };
+  assert.deepEqual(etaChanges(null, [original]), []);
+  assert.deepEqual(etaChanges([], [original]), []);
+  assert.deepEqual(etaChanges([original], [updated]), [
+    { flightId: 1, flightNo: "VJ123", previous: ob, current: updated.eta },
+  ]);
+  assert.deepEqual(etaChanges([updated], [{ ...updated }]), []);
+  assert.deepEqual(etaChanges([updated], [original]), [
+    { flightId: 1, flightNo: "VJ123", previous: updated.eta, current: ob },
+  ]);
+  assert.deepEqual(etaChanges([original], [{ ...updated, off_block: ob }]), []);
+  assert.deepEqual(etaChanges([original], []), []);
 });
 
 // ---- Stage 2 ----

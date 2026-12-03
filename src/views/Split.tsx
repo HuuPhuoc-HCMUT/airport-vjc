@@ -1,5 +1,5 @@
 import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, Badge, Card as FluentCard, Input, List, ListItem } from "@fluentui/react-components";
-import { Button } from "@fluentui/react-components";
+import { Button, ToggleButton, Tooltip } from "@fluentui/react-components";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Flight } from "../../server/db";
 import { BackIcon } from "../icons";
@@ -28,12 +28,12 @@ export default function Split({ title, items, id, onPick, card, groups, now, too
   const row = (f: Flight) => {
     const c = card(f);
     return (
-      <ListItem key={f.id}><Button data-tour="flight" data-agent-flight={f.id} aria-pressed={f.id === id} className={`flt ${f.id === id ? "sel" : ""} ${c.group === "At risk" ? "risk" : ""}`} onClick={() => onPick(f.id)}>
+      <ListItem key={f.id}><ToggleButton appearance="subtle" checked={f.id === id} data-tour="flight" data-agent-flight={f.id} className="flt" onClick={() => onPick(f.id)}>
         <Badge appearance="tint" color="informative">{f.flight_no.replace(/\D/g, "")}</Badge>
         <span className="main"><b>{fno(f)} · {arrow(f.route)}</b><small>Stand {f.stand} · {f.ac_type} · {c.sub}</small></span>
         {c.pill && <Badge appearance="tint" color={c.pill.tone === "ok" ? "success" : c.pill.tone === "bad" ? "danger" : "warning"}>{c.pill.text}</Badge>}
         {c.chip && <Badge className="flight-milestone" appearance="outline">{c.chip.text} · {hhmm(c.chip.time)}</Badge>}
-      </Button></ListItem>
+      </ToggleButton></ListItem>
     );
   };
   return (
@@ -65,7 +65,7 @@ export default function Split({ title, items, id, onPick, card, groups, now, too
       <section className="detail">
         {id == null ? <p className="hint">Select a flight.</p> : (
           <>
-            <Button appearance="subtle" className="icon back" onClick={() => onPick(null)} aria-label="Back to flights" title="Back to flights"><BackIcon /></Button>
+            <Tooltip content="Back to flights" relationship="label"><Button appearance="subtle" className="back" icon={<BackIcon />} onClick={() => onPick(null)} aria-label="Back to flights" /></Tooltip>
             {children}
           </>
         )}

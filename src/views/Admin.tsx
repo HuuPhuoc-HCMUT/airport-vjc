@@ -1,4 +1,5 @@
-import { Card, Spinner } from "@fluentui/react-components";
+import { Badge, Card, Spinner, Switch } from "@fluentui/react-components";
+import { PersonAdd20Regular } from "@fluentui/react-icons";
 import { ErrorNotice } from "./widgets";
 import { Field, Input } from "@fluentui/react-components";
 import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@fluentui/react-components";
@@ -44,21 +45,21 @@ function Accounts() {
             <Field label="Role"><Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>{ROLES.map((r) => <option key={r}>{r}</option>)}</Select></Field>
           )}
           {err && <ErrorNotice>{err}</ErrorNotice>}
-          <Button type="submit" appearance="primary" className="primary" disabled={!form.username || !form.password}>Create account</Button>
+          <Button type="submit" appearance="primary" className="primary" icon={<PersonAdd20Regular />} disabled={!form.username || !form.password}>Create account</Button>
         </form>
       </Card>
       <Card className="card">
         <h2>Accounts ({users.length})</h2>
         <div className="scroll" role="region" aria-label="Accounts table; scroll horizontally for more columns" tabIndex={0}>
           <Table className="accounts-table" aria-label="Accounts">
-            <TableHeader><TableRow><TableHeaderCell>Username</TableHeaderCell><TableHeaderCell>Type</TableHeaderCell><TableHeaderCell>Role</TableHeaderCell><TableHeaderCell>Status</TableHeaderCell><TableHeaderCell>Created</TableHeaderCell><TableHeaderCell>Last sign-in</TableHeaderCell><TableHeaderCell /></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHeaderCell>Username</TableHeaderCell><TableHeaderCell>Type</TableHeaderCell><TableHeaderCell>Role</TableHeaderCell><TableHeaderCell>Status</TableHeaderCell><TableHeaderCell>Created</TableHeaderCell><TableHeaderCell>Last sign-in</TableHeaderCell><TableHeaderCell>Access</TableHeaderCell></TableRow></TableHeader>
             <TableBody>
               {users.map((u) => (
                 <TableRow key={u.id} className={u.active ? "" : "off"}>
                   <TableCell><b>{u.username}</b></TableCell><TableCell>{u.kind}</TableCell><TableCell>{u.role ?? "—"}</TableCell>
-                  <TableCell>{u.active ? "active" : "disabled"}</TableCell>
+                  <TableCell><Badge appearance="tint" color={u.active ? "success" : "subtle"}>{u.active ? "Active" : "Disabled"}</Badge></TableCell>
                   <TableCell>{when(u.created_at)}{u.created_by ? ` by ${u.created_by}` : ""}</TableCell><TableCell>{when(u.last_login)}</TableCell>
-                  <TableCell><Button onClick={() => toggle(u)}>{u.active ? "Disable" : "Enable"}</Button></TableCell>
+                  <TableCell><Switch checked={u.active} aria-label={`Account access for ${u.username}`} onChange={() => toggle(u)} /></TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -94,7 +95,7 @@ function System() {
   useEffect(() => { api.stats().then(setS).catch(() => {}); }, []);
   if (!s) return <Spinner label="Loading system overview" />;
   const label = (k: string) => k.replace(/_/g, " ");
-  return <Card className="card"><div className="stats">{Object.entries(s).map(([k, v]) => <Card key={k} appearance="filled-alternative"><small>{label(k)}</small><b>{v}</b></Card>)}</div></Card>;
+  return <section className="stats" aria-label="System overview">{Object.entries(s).map(([k, v]) => <Card key={k} appearance="filled-alternative"><small>{label(k)}</small><b>{v}</b></Card>)}</section>;
 }
 
 export default function Admin() {

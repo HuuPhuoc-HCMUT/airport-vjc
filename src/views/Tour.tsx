@@ -1,5 +1,6 @@
 import { ErrorNotice } from "./widgets";
-import { Accordion, AccordionItem, AccordionHeader, AccordionPanel, Button, Card, Field, Popover, PopoverSurface, ProgressBar, Select } from "@fluentui/react-components";
+import { Accordion, AccordionItem, AccordionHeader, AccordionPanel, Badge, Button, Card, Field, Popover, PopoverSurface, ProgressBar, Select } from "@fluentui/react-components";
+import { Checkmark20Regular } from "@fluentui/react-icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { Flight } from "../../server/db";
@@ -126,13 +127,13 @@ export default function Tour({ user, flight, now, refresh, onUser, onNew }: {
     <>
     {target && <Popover open withArrow appearance="brand" unstable_disableAutoFocus positioning={{ target: target.element, position: "above", align: "center", offset: 12 }}><PopoverSurface aria-hidden="true" style={{ pointerEvents: "none" }}>{target.label}</PopoverSurface></Popover>}
     <Card className={`tour ${open ? "" : "shut"}`} role="complementary" aria-label="Playground guide">
-      <Button className="tourhead" onClick={() => setOpen(!open)} aria-expanded={open}>
+      <Accordion className="tour-guide" collapsible openItems={open ? ["guide"] : []} onToggle={(_, data) => setOpen(data.openItems.includes("guide"))}><AccordionItem value="guide">
+      <AccordionHeader className="tourhead">
         <span><b>{fno(flight)}</b> · {done ? "Complete" : `Step ${step + 1} of ${TOUR.length}`}</span>
         <ProgressBar aria-label="Tour progress" value={done ? 1 : step / TOUR.length} />
-        <span>{open ? "⌄" : "⌃"}</span>
-      </Button>
+      </AccordionHeader>
       {open && (
-        <div className="tourbody">
+        <AccordionPanel className="tourbody">
           {done ? (
             <>
               <h3>Turnaround complete in {Math.round((flight.off_block! - (flight.sta - 5 * MIN)) / MIN)} min</h3>
@@ -156,13 +157,14 @@ export default function Tour({ user, flight, now, refresh, onUser, onNew }: {
           {err && <ErrorNotice>{err}</ErrorNotice>}
           <Accordion collapsible><AccordionItem value="steps">
             <AccordionHeader>All steps</AccordionHeader><AccordionPanel>
-            <ul className="steps">{TOUR.map((s, i) => <li key={i} className={s.done(flight) ? "done" : ""}>{s.done(flight) ? "✓" : i + 1} · {s.role} · {TEXT[i].title}</li>)}</ul>
+            <ul className="steps">{TOUR.map((s, i) => <li key={i}><Badge appearance="tint" color={s.done(flight) ? "success" : "subtle"} icon={s.done(flight) ? <Checkmark20Regular /> : undefined}>{s.done(flight) ? "Done" : i + 1}</Badge> {s.role} · {TEXT[i].title}</li>)}</ul>
             <Field label="Explore as…">
               <Select value={user.role ?? ""} onChange={(e) => role(e.target.value as Role)}>{ROLES.map((r) => <option key={r}>{r}</option>)}</Select>
             </Field>
           </AccordionPanel></AccordionItem></Accordion>
-        </div>
+        </AccordionPanel>
       )}
+      </AccordionItem></Accordion>
     </Card>
     </>
   );

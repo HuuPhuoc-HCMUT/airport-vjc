@@ -1,5 +1,5 @@
 import { ErrorNotice } from "./widgets";
-import { Button, Card, Field, Input, MessageBar, MessageBarBody } from "@fluentui/react-components";
+import { Button, Card, Field, Input, MessageBar, MessageBarBody, Spinner, Tooltip } from "@fluentui/react-components";
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api";
 import type { SessionUser } from "../../server/session";
@@ -61,8 +61,8 @@ export default function AuthPage({ notice, onSignedIn }: { notice: string; onSig
         {msg && <ErrorNotice>{msg}</ErrorNotice>}
         <Button appearance="primary" size="large" className="big" disabled={busy} onClick={start}>Start tour</Button>
         {!play && <div className="modes">
-          <Button onClick={() => choose("admin")}><ShieldIcon /><b>Admin</b></Button>
-          <Button onClick={() => choose("staff")}><PlaneIcon /><b>Airport staff</b></Button>
+          <Button size="large" icon={<ShieldIcon />} onClick={() => choose("admin")}>Admin</Button>
+          <Button size="large" icon={<PlaneIcon />} onClick={() => choose("staff")}>Airport staff</Button>
         </div>}
       </Card>
     );
@@ -73,22 +73,22 @@ export default function AuthPage({ notice, onSignedIn }: { notice: string; onSig
         <h1>Sign in</h1>
         {msg && <ErrorNotice>{msg}</ErrorNotice>}
         <div className="modes">
-          <Button onClick={() => choose("admin")}><ShieldIcon /><b>Admin</b></Button>
-          <Button onClick={() => choose("staff")}><PlaneIcon /><b>Airport staff</b></Button>
+          <Button size="large" icon={<ShieldIcon />} onClick={() => choose("admin")}>Admin</Button>
+          <Button size="large" icon={<PlaneIcon />} onClick={() => choose("staff")}>Airport staff</Button>
         </div>
       </Card>
     );
 
   return (
     <form onSubmit={submit}><Card className="auth">
-      <Button type="button" appearance="subtle" className="icon" onClick={() => choose(null)} aria-label="Back" title="Back"><BackIcon /></Button>
+      <Tooltip content="Back" relationship="label"><Button type="button" appearance="subtle" icon={<BackIcon />} onClick={() => choose(null)} aria-label="Back" /></Tooltip>
       <h1>{setup ? "Create the first admin" : mode === "admin" ? "Admin sign in" : "Airport staff sign in"}</h1>
       {mode === "staff" && users === 0 && <MessageBar intent="warning"><MessageBarBody>No accounts yet. An admin must sign in first and create staff accounts.</MessageBarBody></MessageBar>}
       <Field label="Username"><Input autoFocus autoComplete="username" value={username} onChange={(_, data) => setUsername(data.value)} /></Field>
       <Field label="Password"><Input type="password" autoComplete={setup ? "new-password" : "current-password"} value={password} onChange={(_, data) => setPassword(data.value)} /></Field>
       {setup && <Field label="Repeat password"><Input type="password" autoComplete="new-password" value={password2} onChange={(_, data) => setPassword2(data.value)} /></Field>}
       {msg && <ErrorNotice>{msg}</ErrorNotice>}
-      <Button type="submit" appearance="primary" className="primary" disabled={busy || !username || !password || (mode === "staff" && users === 0)}>
+      <Button type="submit" appearance="primary" className="primary" icon={busy ? <Spinner size="tiny" /> : undefined} disabled={busy || !username || !password || (mode === "staff" && users === 0)}>
         {setup ? "Create account" : "Sign in"}
       </Button>
     </Card></form>

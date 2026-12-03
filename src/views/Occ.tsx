@@ -1,6 +1,7 @@
-import { Badge, Card } from "@fluentui/react-components";
+import { Badge, Card, MessageBar, MessageBarBody, Toolbar, ToolbarButton } from "@fluentui/react-components";
+import { ArrowCounterclockwise20Regular, ArrowUpload20Regular } from "@fluentui/react-icons";
 import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@fluentui/react-components";
-import { Button, Input } from "@fluentui/react-components";
+import { Input } from "@fluentui/react-components";
 import { useEffect, useRef, useState } from "react";
 import { simulateTsat, type delayReport, AS_IS_LAG_MIN, DELAY_CODES, MIN, TASKS } from "../logic";
 import type { AcdmEntry, MessageRow } from "../../server/db";
@@ -13,7 +14,7 @@ type Section = "schedule" | "acdm" | "msgs" | "delays";
 export default function Occ({ flights, refresh }: ViewProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [section, setSection] = useState<Section>("schedule");
-  const [msg, setMsg] = useState("");
+  const [msg, setMsg] = useState<{ text: string; intent: "success" | "warning" | "error" } | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [log, setLog] = useState<AcdmEntry[]>([]);
   const [outbox, setOutbox] = useState<MessageRow[]>([]);
@@ -36,9 +37,9 @@ export default function Occ({ flights, refresh }: ViewProps) {
     try {
       const r = await api.importCsv(await file.text());
       setErrors(r.errors);
-      setMsg(`${r.added} new flight(s) imported, ${r.existing} already existed, ${r.errors.length} line(s) rejected.`);
+      setMsg({ text: `${r.added} new flight(s) imported, ${r.existing} already existed, ${r.errors.length} line(s) rejected.`, intent: r.errors.length ? "warning" : "success" });
       await refresh();
-    } catch (e) { setMsg(errText(e)); }
+    } catch (e) { setMsg({ text: errText(e), intent: "error" }); }
   }
 
   return (
@@ -57,15 +58,15 @@ export default function Occ({ flights, refresh }: ViewProps) {
       {section === "schedule" && <Card className="card">
         <div className="head">
           <h2>Schedule</h2>
-          <div className="toolbar">
-            <Button onClick={() => fileInput.current?.click()}>Import schedule CSV</Button>
+          <Toolbar className="toolbar" aria-label="Schedule actions">
+            <ToolbarButton icon={<ArrowUpload20Regular />} onClick={() => fileInput.current?.click()}>Import schedule CSV</ToolbarButton>
             <input ref={fileInput} type="file" accept=".csv" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
-            <Button onClick={async () => { await api.resetDemo(); setMsg("Demo data reloaded."); setErrors([]); await refresh(); }}>
+            <ToolbarButton icon={<ArrowCounterclockwise20Regular />} onClick={async () => { try { await api.resetDemo(); setMsg({ text: "Demo data reloaded.", intent: "success" }); setErrors([]); await refresh(); } catch (error) { setMsg({ text: errText(error), intent: "error" }); } }}>
               Reset demo data
-            </Button>
-          </div>
+            </ToolbarButton>
+          </Toolbar>
         </div>
-        {msg && <p className="hint">{msg}</p>}
+        {msg && <MessageBar intent={msg.intent}><MessageBarBody>{msg.text}</MessageBarBody></MessageBar>}
         {errors.length > 0 && <ErrorNotice><ul>{errors.map((e) => <li key={e}>{e}</li>)}</ul></ErrorNotice>}
         <div className="scroll">
           <Table>
@@ -75,10 +76,10 @@ export default function Occ({ flights, refresh }: ViewProps) {
                 <TableRow key={f.id}>
                   <TableCell><b>{f.flight_no}</b></TableCell><TableCell>{f.route}</TableCell><TableCell>{f.reg}</TableCell>
                   <TableCell><Input aria-label={`Stand for ${f.flight_no}`} defaultValue={f.stand} disabled={f.off_block != null}
-                    onBlur={(e) => e.target.value.trim() && e.target.value !== f.stand && api.updateFlight(f.id, f.eta, e.target.value.trim()).then(refresh).catch((x) => setMsg(errText(x)))} /></TableCell>
+                    onBlur={(e) => e.target.value.trim() && e.target.value !== f.stand && api.updateFlight(f.id, f.eta, e.target.value.trim()).then(refresh).catch((x) => setMsg({ text: errText(x), intent: "error" }))} /></TableCell>
                   <TableCell>{hhmm(f.sta)}</TableCell>
                   <TableCell><Input key={f.eta} aria-label={`ETA for ${f.flight_no}`} data-tour="eta" type="time" defaultValue={hhmm(f.eta)} disabled={f.on_block != null}
-                    onChange={(e) => e.target.value && api.updateFlight(f.id, hhmmOn(f.sta, e.target.value), f.stand).then(refresh).catch((x) => setMsg(errText(x)))} /></TableCell>
+                    onChange={(e) => e.target.value && api.updateFlight(f.id, hhmmOn(f.sta, e.target.value), f.stand).then(refresh).catch((x) => setMsg({ text: errText(x), intent: "error" }))} /></TableCell>
                   <TableCell>{hhmm(f.std)}</TableCell><TableCell>{f.pax_adult + f.pax_child + f.pax_infant}</TableCell><TableCell>{f.bags}</TableCell>
                 </TableRow>
               ))}
@@ -108,12 +109,12 @@ export default function Occ({ flights, refresh }: ViewProps) {
           </div>
         </Card>}
 
-        {section === "msgs" && <Card className="card">
+        {section === "msgs" && <section className="card" aria-label="IATA message outbox">
           <h2>IATA message outbox</h2>
           {outbox.length === 0 ? <p className="hint">No messages yet.</p> : (
             <div className="msgs scroll tall">{outbox.map((m) => <Card key={m.id} appearance="outline"><b>{m.type} · {m.flight_no} · {hhmm(m.created_at)}</b><pre>{m.body}</pre></Card>)}</div>
           )}
-        </Card>}
+        </section>}
       </div>
 
       {section === "delays" && <Card className="card">

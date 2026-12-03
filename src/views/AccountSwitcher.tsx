@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle,
-  Field, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Select, ToolbarButton,
+  Field, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Select, ToolbarButton, Tooltip,
 } from "@fluentui/react-components";
 import { ArrowSwap20Regular } from "@fluentui/react-icons";
 import type { SessionUser } from "../../server/session";
@@ -42,7 +42,7 @@ export default function AccountSwitcher({ user, onSwitch }: { user: SessionUser;
 
   return <>
     <Menu onOpenChange={(_, data) => { if (data.open) setAccounts(savedAccounts()); }}>
-      <MenuTrigger disableButtonEnhancement><ToolbarButton icon={<ArrowSwap20Regular />} aria-label="Switch account" title="Switch account" disabled={busy} /></MenuTrigger>
+      <MenuTrigger disableButtonEnhancement><Tooltip content="Switch account" relationship="label"><ToolbarButton icon={<ArrowSwap20Regular />} aria-label="Switch account" disabled={busy} /></Tooltip></MenuTrigger>
       <MenuPopover><MenuList>
         {accounts.map((account) => <MenuItem key={account.id} onClick={() => switchTo(account.id)} disabled={busy || account.id === user.id}>
           {account.username} · {account.kind === "admin" ? "Admin" : account.role}{account.id === user.id ? " (current)" : ""}

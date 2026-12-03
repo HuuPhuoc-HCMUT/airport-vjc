@@ -155,7 +155,7 @@ Có ba tab:
 
 - **Accounts:**
   - **Thêm tài khoản** (khung bên trái): nhập username, password, chọn **Type** (Airport staff hoặc Admin). Với staff thì chọn thêm **Role**. Bấm **Create account**.
-  - **Danh sách tài khoản** (bên phải): bấm **Disable** để khóa hoặc **Enable** để mở lại. Tài khoản bị khóa không đăng nhập được.
+   - **Danh sách tài khoản** (bên phải): bật/tắt công tắc **Access** để mở lại hoặc khóa tài khoản. Badge **Active/Disabled** thể hiện trạng thái hiện tại. Tài khoản bị khóa không đăng nhập được.
   - Bạn **không thể khóa chính mình** và **không thể khóa admin cuối cùng đang hoạt động**.
 - **Audit trail:** nhật ký mọi hành động: đăng nhập, đăng nhập thất bại, tạo và khóa tài khoản, mọi thao tác ghi dữ liệu. Có bộ lọc theo loại hành động và tự cập nhật mỗi 5 giây. Chỉ admin xem được tab này.
 - **System:** các con số tổng quan (số chuyến, tài khoản, loadsheet đã ký, tin nhắn, số lần đăng nhập thất bại, phiên bản PostgreSQL).

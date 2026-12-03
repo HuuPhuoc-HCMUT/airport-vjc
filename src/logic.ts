@@ -89,6 +89,30 @@ export function parseScheduleCsv(text: string, day: Date = new Date()): CsvResul
 // FR3/FR4 early warning: a late inbound leaves less than the standard time before departure.
 export const windowAtRisk = (eta: number, std: number) => std - eta < STANDARD_MIN * MIN;
 
+export type TurnaroundBriefing = { coordinator: string; date: string; time: string; stand: string; note: string };
+
+export function briefingIssues(draft: TurnaroundBriefing): string[] {
+  const issues: string[] = [];
+  if (!draft.coordinator.trim() || draft.coordinator.length > 80) issues.push("Coordinator must contain 1 to 80 characters.");
+  const date = new Date(`${draft.date}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== draft.date) issues.push("Enter a valid briefing date.");
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.time)) issues.push("Enter a valid briefing time.");
+  if (!draft.stand.trim() || draft.stand.length > 12) issues.push("Stand must contain 1 to 12 characters.");
+  if (draft.note.length > 500) issues.push("Notes cannot exceed 500 characters.");
+  return issues;
+}
+
+type EtaSnapshot = { id: number; flight_no: string; eta: number; off_block: number | null };
+export function etaChanges(previous: readonly EtaSnapshot[] | null, current: readonly EtaSnapshot[]) {
+  const before = new Map(previous?.map((flight) => [flight.id, flight.eta]));
+  return current.flatMap((flight) => {
+    const oldEta = before.get(flight.id);
+    return flight.off_block == null && oldEta != null && oldEta !== flight.eta
+      ? [{ flightId: flight.id, flightNo: flight.flight_no, previous: oldEta, current: flight.eta }]
+      : [];
+  });
+}
+
 // ---- Stage 2: TOBT prediction (FR7), A-CDM/TSAT simulation, delay codes (FR9) ----
 
 export const DEADBAND_MIN = 2;          // TOBT drifts under this are not worth sending

@@ -1,4 +1,5 @@
-import { Avatar, Badge, Card, CardHeader } from "@fluentui/react-components";
+import { Avatar, Badge, Card, CardHeader, MessageBar, MessageBarBody, Spinner } from "@fluentui/react-components";
+import { Signature20Regular } from "@fluentui/react-icons";
 import { ErrorNotice } from "./widgets";
 import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@fluentui/react-components";
 import { Button } from "@fluentui/react-components";
@@ -51,7 +52,7 @@ export default function Captain({ flights, now, refresh }: ViewProps) {
                   <TableRow><TableCell>Take-off weight</TableCell><TableCell><b>{kg(ls.tow)}</b></TableCell><TableCell>max {kg(A321.mtow)}</TableCell></TableRow>
                 </TableBody>
               </Table>
-              <footer className="foot"><b className={ok ? "okc" : "bad"}>{ok ? "✓ All limits within envelope" : "Limit exceeded"}</b><small>Passenger and bag counts from DCS (simulated) and the ramp, entered by Load Control</small></footer>
+              <footer className="foot"><MessageBar intent={ok ? "success" : "error"}><MessageBarBody>{ok ? "All limits within envelope" : "Limit exceeded"}</MessageBarBody></MessageBar><small>Passenger and bag counts from DCS (simulated) and the ramp, entered by Load Control</small></footer>
             </Card>
             <div className="stack">
               <Card className="card">
@@ -64,12 +65,12 @@ export default function Captain({ flights, now, refresh }: ViewProps) {
                   <>
                     <p className="hint">Review the figures and NOTOC, then sign. Signing with the account you are signed in as. No paper walk-out to the aircraft.</p>
                     {err && <ErrorNotice>{err}</ErrorNotice>}
-                    <Button data-tour="sign" appearance="primary" size="large" className="big" onClick={() => api.signLoadsheet(f.id, ls.id).then(refresh).then(() => setErr(""), (e) => setErr(errText(e)))}>Accept &amp; sign edition {ls.version}</Button>
+                    <Button data-tour="sign" appearance="primary" size="large" className="big" icon={<Signature20Regular />} onClick={() => api.signLoadsheet(f.id, ls.id).then(refresh).then(() => setErr(""), (e) => setErr(errText(e)))}>Accept &amp; sign edition {ls.version}</Button>
                   </>
                 ) : (
                   <>
                     <p>Signed by <b>{ls.signed_by}</b> at {hhmm(ls.signed_at!)}.</p>
-                    <p>Signature {valid == null ? "…" : valid ? <b className="okc">valid</b> : <b className="bad">INVALID: document changed after signing</b>}</p>
+                    {valid == null ? <Spinner size="tiny" label="Verifying signature" /> : <MessageBar intent={valid ? "success" : "error"}><MessageBarBody>{valid ? "Signature valid" : "INVALID: document changed after signing"}</MessageBarBody></MessageBar>}
                     <small className="hash">sha256 {ls.sig_hash}</small>
                   </>
                 )}

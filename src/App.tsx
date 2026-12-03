@@ -1,4 +1,4 @@
-import { FluentProvider, webDarkTheme, webLightTheme, Avatar, PresenceBadge, Spinner, Toolbar, ToolbarButton } from "@fluentui/react-components";
+import { FluentProvider, webDarkTheme, webLightTheme, Avatar, PresenceBadge, Spinner, Toolbar, ToolbarButton, Tooltip } from "@fluentui/react-components";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { activeToken, api, onSignedOut, signOutAll } from "./api";
 import type { Flight, } from "../server/db";
@@ -83,21 +83,19 @@ export default function App() {
 
   return (
     <FluentProvider theme={theme === "dark" ? webDarkTheme : webLightTheme} className="app-provider">
-      <header className="topbar">
+      <header><FluentProvider theme={webDarkTheme} className="topbar">
         <Logo size={28} />
         {area && <span className="area">{area}</span>}
         <span className="spacer" />
         <Toolbar className="top-actions" aria-label="Application controls">
         {user?.kind === "staff" && <ToolbarButton appearance="subtle" icon={<PresenceBadge status={online ? "available" : "offline"} aria-hidden="true" />} onClick={refresh} title="Sync now">{online ? "Online" : "Offline"}</ToolbarButton>}
-        <ToolbarButton appearance="subtle" className="icon" onClick={() => setTheme(next)} aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`}>
-          {theme === "dark" ? <SunIcon /> : <MoonIcon />}
-        </ToolbarButton>
+        <Tooltip content={`Switch to ${next} mode`} relationship="label"><ToolbarButton appearance="subtle" icon={theme === "dark" ? <SunIcon /> : <MoonIcon />} onClick={() => setTheme(next)} aria-label={`Switch to ${next} mode`} /></Tooltip>
         {user && !guest && <Suspense fallback={null}><AccountSwitcher user={user} onSwitch={(nextUser) => { setFlights([]); setError(""); setNotice(""); setOnline(true); setUser(nextUser); }} /></Suspense>}
         {user && <span className="who"><b>{user.username}</b><small>{user.kind === "admin" ? "Admin" : user.role}</small></span>}
         {user && <Avatar name={user.username} size={28} aria-hidden="true" />}
-        {user && <ToolbarButton appearance="subtle" className="icon" onClick={() => { signOutAll().catch(() => {}); signOut(); }} aria-label="Sign out" title="Sign out"><LogoutIcon /></ToolbarButton>}
+        {user && <Tooltip content="Sign out" relationship="label"><ToolbarButton appearance="subtle" icon={<LogoutIcon />} onClick={() => { signOutAll().catch(() => {}); signOut(); }} aria-label="Sign out" /></Tooltip>}
         </Toolbar>
-      </header>
+      </FluentProvider></header>
       {error && <ErrorNotice>{error}</ErrorNotice>}
       <main>
         <Suspense fallback={<Spinner label="Loading view" />}>

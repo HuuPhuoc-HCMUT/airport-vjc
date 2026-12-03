@@ -1,6 +1,6 @@
 import { Avatar, Badge, Card, CardHeader, MessageBar, MessageBarBody, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow } from "@fluentui/react-components";
 import { ErrorNotice } from "./widgets";
-import { Button, Field, Select } from "@fluentui/react-components";
+import { Button, Field, Select, Spinner, Tooltip } from "@fluentui/react-components";
 import { useState } from "react";
 import { DELAY_CODES, DELAY_THRESHOLD_MIN, MIN, TASKS, rampEvents, suggestDelayCode, taskState, type RampEvent } from "../logic";
 import type { Flight } from "../../server/db";
@@ -51,7 +51,7 @@ export default function Ramp({ flights, now, refresh }: ViewProps) {
     <Split
       title="Turnarounds" items={active} id={f?.id ?? null} now={now} onPick={(i) => { setId(i); setPending(null); setErr(""); }}
       card={(x) => { const n = rampEvents(x, now).next; return { sub: status(x, now), chip: { text: n.label, time: n.plan } }; }}
-      tools={<Button appearance="subtle" className="icon" onClick={sync} aria-label="Sync now" title="Sync now"><span className={syncing ? "spin" : ""}><RefreshIcon /></span></Button>}
+      tools={<Tooltip content="Sync now" relationship="label"><Button appearance="subtle" icon={syncing ? <Spinner size="tiny" /> : <RefreshIcon />} disabled={syncing} onClick={sync} aria-label="Sync now" /></Tooltip>}
     >
       {f && ev && (
         <div className="ramp">

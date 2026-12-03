@@ -2,19 +2,19 @@ import { GanttChart } from "@fluentui/react-charts";
 import { Avatar, Badge, Card, CardHeader, MessageBar, MessageBarActions, MessageBarBody } from "@fluentui/react-components";
 import { ErrorNotice } from "./widgets";
 import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@fluentui/react-components";
-import { Button, Drawer, DrawerBody, DrawerHeader, DrawerHeaderTitle, Tab as FluentTab, TabList, Toolbar, ToolbarButton } from "@fluentui/react-components";
-import { useEffect, useState } from "react";
-import { MIN, STAGES, STANDARD_MIN, TASKS, findConflicts, managedWindows, planReassign, predictTobt, rampEvents, stageOf, taskState, tobtAction, windowAtRisk, type Booking, type Resource } from "../logic";
+import { Button, Drawer, DrawerBody, DrawerHeader, DrawerHeaderTitle, Field, Input, Tab as FluentTab, TabList, Textarea, Toolbar, ToolbarButton, Tooltip } from "@fluentui/react-components";
+import { useEffect, useRef, useState } from "react";
+import { MIN, STAGES, STANDARD_MIN, TASKS, briefingIssues, etaChanges, findConflicts, managedWindows, planReassign, predictTobt, rampEvents, stageOf, taskState, tobtAction, windowAtRisk, type Booking, type Resource, type TurnaroundBriefing } from "../logic";
 import type { AuditEntry, Flight } from "../../server/db";
 import { api } from "../api";
 import { PlaneIcon } from "../icons";
-import { Bot20Regular, Checkmark20Regular, Dismiss24Regular } from "@fluentui/react-icons";
+import { ArrowSwap20Regular, Bot20Regular, Checkmark20Regular, Dismiss24Regular, Save20Regular } from "@fluentui/react-icons";
 import Split from "./Split";
 import AgentAssistant from "./AgentAssistant";
 import { buildGanttData } from "./ganttData";
-import { errText, fno, hhmm, title, type ViewProps } from "./util";
+import { defaultBriefing, errText, fno, hhmm, title, type ViewProps } from "./util";
 
-type Tab = "summary" | "tasks" | "docs";
+type Tab = "summary" | "tasks" | "docs" | "briefing";
 
 // Everything that makes a turnaround need attention, as short sentences.
 function risks(f: Flight, now: number) {
@@ -40,11 +40,11 @@ function Gantt({ f, now }: { f: Flight; now: number }) {
   );
 }
 
-function Detail({ f, now, refresh, res, book, openAgent }: { f: Flight; now: number; refresh: () => Promise<void>; res: Resource[]; book: Booking[]; openAgent: () => void } ) {
+function Detail({ f, now, refresh, res, book, openAgent, briefing, onBriefingChange, onSaveBriefing, savedBriefing }: { f: Flight; now: number; refresh: () => Promise<void>; res: Resource[]; book: Booking[]; openAgent: () => void; briefing: TurnaroundBriefing; onBriefingChange: (value: TurnaroundBriefing) => void; onSaveBriefing: () => void; savedBriefing?: TurnaroundBriefing } ) {
   const [tab, setTab] = useState<Tab>("summary");
   const [events, setEvents] = useState<AuditEntry[]>([]);
   const [err, setErr] = useState("");
-  useEffect(() => { api.timeline(f.id).then(setEvents).catch(() => {}); }, [f.id, f.tobt, f.on_block, f.off_block, f.loadsheet?.version, f.loadsheet?.status, JSON.stringify(f.milestones)]);
+  useEffect(() => { api.timeline(f.id).then(setEvents).catch(() => {}); }, [f.id, f.eta, f.tobt, f.on_block, f.off_block, f.loadsheet?.version, f.loadsheet?.status, JSON.stringify(f.milestones)]);
 
   const p = predictTobt(f, now);
   const d = delta(f, now);
@@ -81,7 +81,7 @@ function Detail({ f, now, refresh, res, book, openAgent }: { f: Flight; now: num
           <div className="stage-badges" aria-label="Turnaround stages">{STAGES.map((name, i) => <Badge key={name} appearance="tint" color={i < stage ? "success" : i === stage ? "informative" : "subtle"}>{name} · {i < stage ? "Complete" : i === stage ? "Current" : "Upcoming"}</Badge>)}</div>
         </div>
         <TabList aria-label="Turnaround details" className="tabs2" selectedValue={tab} onTabSelect={(_, data) => setTab(data.value as Tab)}>
-          {([["summary", "Summary"], ["tasks", "Tasks & GSE"], ["docs", "Documents"]] as [Tab, string][]).map(([k, l]) =>
+          {([["summary", "Summary"], ["tasks", "Tasks & GSE"], ["docs", "Documents"], ["briefing", "Briefing"]] as [Tab, string][]).map(([k, l]) =>
             <FluentTab key={k} value={k} id={`control-tab-${k}`} aria-controls="control-panel">{l}</FluentTab>)}
         </TabList>
       </Card>
@@ -114,8 +114,8 @@ function Detail({ f, now, refresh, res, book, openAgent }: { f: Flight; now: num
                   {events.map((e) => (
                     <li key={e.id}><Avatar name={e.actor} size={28} aria-hidden="true" /><span><b>{e.actor}</b><small>{e.detail}</small></span><small>{hhmm(e.at)}</small></li>
                   ))}
-                  {events.length === 0 && <li><small>Nothing recorded yet.</small></li>}
                 </ul>
+                {events.length === 0 && <p className="hint">Nothing recorded yet.</p>}
               </Card>
             </div>
           </div>
@@ -150,6 +150,20 @@ function Detail({ f, now, refresh, res, book, openAgent }: { f: Flight; now: num
         </>
       )}
       {tab === "docs" && <Docs f={f} />}
+      {tab === "briefing" && <Card className="card">
+        <div className="split2"><h3>Turnaround briefing</h3><Badge appearance="tint" color="informative">Local draft</Badge></div>
+        <form data-agent-briefing-form onSubmit={(event) => { event.preventDefault(); if (!briefingIssues(briefing).length) onSaveBriefing(); }}>
+          <div className="form">
+            <Field label="Coordinator" required><Input data-agent-field="coordinator" maxLength={80} value={briefing.coordinator} onChange={(_, data) => onBriefingChange({ ...briefing, coordinator: data.value })} /></Field>
+            <Field label="Stand" required><Input data-agent-field="stand" maxLength={12} value={briefing.stand} onChange={(_, data) => onBriefingChange({ ...briefing, stand: data.value })} /></Field>
+            <Field label="Briefing date" required><Input data-agent-field="date" type="date" value={briefing.date} onChange={(_, data) => onBriefingChange({ ...briefing, date: data.value })} /></Field>
+            <Field label="Briefing time (local)" required><Input data-agent-field="time" type="time" value={briefing.time} onChange={(_, data) => onBriefingChange({ ...briefing, time: data.value })} /></Field>
+            <Field label="Briefing notes" className="wide"><Textarea data-agent-field="note" maxLength={500} resize="vertical" value={briefing.note} onChange={(_, data) => onBriefingChange({ ...briefing, note: data.value })} /></Field>
+          </div>
+          <Button data-agent-save-briefing type="submit" appearance="primary" icon={<Save20Regular />} disabled={briefingIssues(briefing).length > 0}>Save local draft</Button>
+        </form>
+        {savedBriefing && JSON.stringify(savedBriefing) === JSON.stringify(briefing) && <MessageBar intent="success"><MessageBarBody>Briefing draft saved in this session. No operational data was changed.</MessageBarBody></MessageBar>}
+      </Card>}
       </div>
     </>
   );
@@ -163,7 +177,7 @@ function Docs({ f }: { f: Flight }) {
       <h3 data-agent-doc-heading>eLoadsheet versions</h3>
       <Table><TableHeader><TableRow><TableHeaderCell>Version</TableHeaderCell><TableHeaderCell>Sent</TableHeaderCell><TableHeaderCell>ZFW</TableHeaderCell><TableHeaderCell>TOW</TableHeaderCell><TableHeaderCell>Status</TableHeaderCell><TableHeaderCell>NOTOC</TableHeaderCell></TableRow></TableHeader>
         <TableBody>{rows.map((h) => <TableRow key={h.id}><TableCell>v{h.version}</TableCell><TableCell>{hhmm(h.sent_at)}</TableCell><TableCell>{h.zfw}</TableCell><TableCell>{h.tow}</TableCell>
-          <TableCell>{h.status}{h.signed_by ? ` · ${h.signed_by} ${hhmm(h.signed_at!)}` : ""}</TableCell><TableCell>{h.notoc}</TableCell></TableRow>)}
+          <TableCell><Badge appearance="tint" color={h.status === "signed" ? "success" : "informative"}>{h.status}</Badge>{h.signed_by ? ` · ${h.signed_by} ${hhmm(h.signed_at!)}` : ""}</TableCell><TableCell>{h.notoc}</TableCell></TableRow>)}
           {rows.length === 0 && <TableRow><TableCell colSpan={6} className="hint">No loadsheet sent yet.</TableCell></TableRow>}</TableBody></Table>
     </Card>
   );
@@ -172,7 +186,18 @@ function Docs({ f }: { f: Flight }) {
 export default function Control({ flights, now, refresh }: ViewProps) {
   const [id, setId] = useState<number | null>(null);
   const [agentOpen, setAgentOpen] = useState(false);
+  const [agentRunning, setAgentRunning] = useState(false);
   const [search, setSearch] = useState("");
+  const [briefingDrafts, setBriefingDrafts] = useState<Record<number, TurnaroundBriefing>>({});
+  const [savedBriefings, setSavedBriefings] = useState<Record<number, TurnaroundBriefing>>({});
+  const previousFlights = useRef<Flight[] | null>(null);
+  const [etaNotices, setEtaNotices] = useState<ReturnType<typeof etaChanges>>([]);
+  useEffect(() => {
+    const changes = etaChanges(previousFlights.current, flights);
+    previousFlights.current = flights;
+    setEtaNotices((current) => [...changes, ...current.filter((notice) => !changes.some((change) => change.flightId === notice.flightId))]
+      .filter((notice) => flights.some((flight) => flight.id === notice.flightId && flight.off_block == null)).slice(0, 5));
+  }, [flights]);
   const [compact, setCompact] = useState(() => window.matchMedia("(max-width: 1200px)").matches);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 1200px)");
@@ -186,6 +211,9 @@ export default function Control({ flights, now, refresh }: ViewProps) {
   useEffect(() => { api.resources().then((r) => { setRes(r.resources); setBook(r.bookings); }).catch(() => {}); }, [flights]);
   const active = flights.filter((f) => f.off_block == null);
   const f = active.find((x) => x.id === id) ?? null;
+  const briefing = f ? briefingDrafts[f.id] ?? defaultBriefing(f) : null;
+  const updateBriefing = (value: TurnaroundBriefing) => { if (f) setBriefingDrafts((current) => ({ ...current, [f.id]: value })); };
+  const saveBriefing = () => { if (f && briefing && !briefingIssues(briefing).length) setSavedBriefings((current) => ({ ...current, [f.id]: { ...briefing } })); };
   const win = managedWindows(flights, now);
   const conflicts = findConflicts(book, win);
   const plan = planReassign(conflicts, res, book, win);
@@ -198,6 +226,13 @@ export default function Control({ flights, now, refresh }: ViewProps) {
 
   return (
     <>
+      {etaNotices.map((notice) => <MessageBar key={notice.flightId} intent="warning">
+        <MessageBarBody><b>{fno({ flight_no: notice.flightNo })}: ETA updated</b> {hhmm(notice.previous)} → {hhmm(notice.current)}. Review turnaround timing and TOBT.</MessageBarBody>
+        <MessageBarActions>
+          <Button icon={<Bot20Regular />} onClick={() => { setSearch(""); setId(notice.flightId); setAgentOpen(true); }}>Review with Agent</Button>
+          <Tooltip content="Dismiss ETA update" relationship="label"><Button appearance="subtle" icon={<Dismiss24Regular />} aria-label={`Dismiss ETA update for ${notice.flightNo}`} onClick={() => setEtaNotices((current) => current.filter((item) => item.flightId !== notice.flightId))} /></Tooltip>
+        </MessageBarActions>
+      </MessageBar>)}
       {(conflicts.length > 0 || msg) && (
         <MessageBar intent="warning">
           <MessageBarBody>
@@ -205,7 +240,7 @@ export default function Control({ flights, now, refresh }: ViewProps) {
             {plan.unresolved.length > 0 && <p>{plan.unresolved.length} clash(es) have no free resource of the same type.</p>}
             {msg && <small>{msg}</small>}
           </MessageBarBody>
-          <MessageBarActions><Button appearance="primary" disabled={!plan.moves.length} onClick={reassign}>⇄ Re-assign GSE ({plan.moves.length})</Button></MessageBarActions>
+          <MessageBarActions><Button appearance="primary" icon={<ArrowSwap20Regular />} disabled={!plan.moves.length} onClick={reassign}>Re-assign GSE ({plan.moves.length})</Button></MessageBarActions>
         </MessageBar>
       )}
       <div className="control-workspace"><Split
@@ -216,11 +251,11 @@ export default function Control({ flights, now, refresh }: ViewProps) {
             pill: { text: d > 0 ? `+${d}` : String(d), tone: d > 5 ? "bad" : d > 0 ? "warn" : "ok" }, chip: { text: n.label, time: n.plan } };
         }}
       >
-        {f && <Detail key={f.id} f={f} now={now} refresh={refresh} res={res} book={book} openAgent={() => setAgentOpen(true)} />}
+        {f && briefing && <Detail key={f.id} f={f} now={now} refresh={refresh} res={res} book={book} openAgent={() => setAgentOpen(true)} briefing={briefing} onBriefingChange={updateBriefing} onSaveBriefing={saveBriefing} savedBriefing={savedBriefings[f.id]} />}
       </Split>
-      <Drawer className="agent-drawer" type={compact ? "overlay" : "inline"} position="end" open={agentOpen} onOpenChange={(_, data) => setAgentOpen(data.open)}>
-        <DrawerHeader><DrawerHeaderTitle action={<Button appearance="subtle" icon={<Dismiss24Regular />} aria-label="Close assistant" onClick={() => setAgentOpen(false)} />}>TurnSync Agent</DrawerHeaderTitle></DrawerHeader>
-        <DrawerBody>{f ? <AgentAssistant flight={f} flights={active} now={now} refresh={refresh} active={agentOpen} setSearch={setSearch} /> : <p>Select a flight to get started.</p>}</DrawerBody>
+      <Drawer className={`agent-drawer${agentRunning ? " agent-running" : ""}`} type={compact ? "overlay" : "inline"} modalType="non-modal" position="end" open={agentOpen} onOpenChange={(_, data) => setAgentOpen(data.open)}>
+        <DrawerHeader><DrawerHeaderTitle action={<Tooltip content="Close assistant" relationship="label"><Button appearance="subtle" icon={<Dismiss24Regular />} aria-label="Close assistant" onClick={() => setAgentOpen(false)} /></Tooltip>}>TurnSync Agent</DrawerHeaderTitle></DrawerHeader>
+        <DrawerBody>{f && briefing ? <AgentAssistant flight={f} flights={active} now={now} refresh={refresh} active={agentOpen} setSearch={setSearch} briefing={briefing} onBriefingChange={updateBriefing} onRunningChange={setAgentRunning} /> : <p>Select a flight to get started.</p>}</DrawerBody>
       </Drawer></div>
     </>
   );
