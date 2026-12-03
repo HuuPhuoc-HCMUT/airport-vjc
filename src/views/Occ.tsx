@@ -1,13 +1,17 @@
-import { useEffect, useState } from "react";
+import { Badge, Card } from "@fluentui/react-components";
+import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@fluentui/react-components";
+import { Button, Input } from "@fluentui/react-components";
+import { useEffect, useRef, useState } from "react";
 import { simulateTsat, type delayReport, AS_IS_LAG_MIN, DELAY_CODES, MIN, TASKS } from "../logic";
 import type { AcdmEntry, MessageRow } from "../../server/db";
 import { api } from "../api";
-import { Kpi, Rail } from "./widgets";
+import { ErrorNotice, Kpi, Rail } from "./widgets";
 import { errText, hhmm, hhmmOn, type ViewProps } from "./util";
 
 type Section = "schedule" | "acdm" | "msgs" | "delays";
 
 export default function Occ({ flights, refresh }: ViewProps) {
+  const fileInput = useRef<HTMLInputElement>(null);
   const [section, setSection] = useState<Section>("schedule");
   const [msg, setMsg] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
@@ -39,8 +43,8 @@ export default function Occ({ flights, refresh }: ViewProps) {
 
   return (
     <div className="occ">
-      <Rail value={section} onPick={setSection} items={[["schedule", "Schedule"], ["acdm", "A-CDM log"], ["msgs", "IATA messages"], ["delays", "Delay report"]]} />
-      <div className="body">
+      <Rail id="occ" value={section} onPick={setSection} items={[["schedule", "Schedule"], ["acdm", "A-CDM log"], ["msgs", "IATA messages"], ["delays", "Delay report"]]} />
+      <div className="body" id="occ-panel" role="tabpanel" aria-labelledby={`occ-tab-${section}`} tabIndex={0}>
       <div className="kpis">
         <Kpi label="Flights" value={flights.length} />
         <Kpi label="On stand" value={flights.filter((f) => f.on_block != null && f.off_block == null).length} />
@@ -50,85 +54,84 @@ export default function Occ({ flights, refresh }: ViewProps) {
         <Kpi label={`Slots As-Is would lose (+${AS_IS_LAG_MIN} min lag)`} value={lostAsIs} tone={lostAsIs ? "bad" : "ok"} />
       </div>
 
-      {section === "schedule" && <section className="card">
+      {section === "schedule" && <Card className="card">
         <div className="head">
           <h2>Schedule</h2>
           <div className="toolbar">
-            <label className="btn">Import schedule CSV
-              <input type="file" accept=".csv" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
-            </label>
-            <button onClick={async () => { await api.resetDemo(); setMsg("Demo data reloaded."); setErrors([]); await refresh(); }}>
+            <Button onClick={() => fileInput.current?.click()}>Import schedule CSV</Button>
+            <input ref={fileInput} type="file" accept=".csv" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
+            <Button onClick={async () => { await api.resetDemo(); setMsg("Demo data reloaded."); setErrors([]); await refresh(); }}>
               Reset demo data
-            </button>
+            </Button>
           </div>
         </div>
         {msg && <p className="hint">{msg}</p>}
-        {errors.map((e) => <p key={e} className="alert">{e}</p>)}
+        {errors.length > 0 && <ErrorNotice><ul>{errors.map((e) => <li key={e}>{e}</li>)}</ul></ErrorNotice>}
         <div className="scroll">
-          <table>
-            <thead><tr><th>Flight</th><th>Route</th><th>Reg</th><th>Stand</th><th>STA</th><th>ETA (edit)</th><th>STD</th><th>Pax</th><th>Bags</th></tr></thead>
-            <tbody>
+          <Table>
+            <TableHeader><TableRow><TableHeaderCell>Flight</TableHeaderCell><TableHeaderCell>Route</TableHeaderCell><TableHeaderCell>Reg</TableHeaderCell><TableHeaderCell>Stand</TableHeaderCell><TableHeaderCell>STA</TableHeaderCell><TableHeaderCell>ETA (edit)</TableHeaderCell><TableHeaderCell>STD</TableHeaderCell><TableHeaderCell>Pax</TableHeaderCell><TableHeaderCell>Bags</TableHeaderCell></TableRow></TableHeader>
+            <TableBody>
               {flights.map((f) => (
-                <tr key={f.id}>
-                  <td><b>{f.flight_no}</b></td><td>{f.route}</td><td>{f.reg}</td>
-                  <td><input defaultValue={f.stand} size={4} disabled={f.off_block != null}
-                    onBlur={(e) => e.target.value.trim() && e.target.value !== f.stand && api.updateFlight(f.id, f.eta, e.target.value.trim()).then(refresh).catch((x) => setMsg(errText(x)))} /></td>
-                  <td>{hhmm(f.sta)}</td>
-                  <td><input key={f.eta} data-tour="eta" type="time" defaultValue={hhmm(f.eta)} disabled={f.on_block != null}
-                    onChange={(e) => e.target.value && api.updateFlight(f.id, hhmmOn(f.sta, e.target.value), f.stand).then(refresh).catch((x) => setMsg(errText(x)))} /></td>
-                  <td>{hhmm(f.std)}</td><td>{f.pax_adult + f.pax_child + f.pax_infant}</td><td>{f.bags}</td>
-                </tr>
+                <TableRow key={f.id}>
+                  <TableCell><b>{f.flight_no}</b></TableCell><TableCell>{f.route}</TableCell><TableCell>{f.reg}</TableCell>
+                  <TableCell><Input aria-label={`Stand for ${f.flight_no}`} defaultValue={f.stand} disabled={f.off_block != null}
+                    onBlur={(e) => e.target.value.trim() && e.target.value !== f.stand && api.updateFlight(f.id, f.eta, e.target.value.trim()).then(refresh).catch((x) => setMsg(errText(x)))} /></TableCell>
+                  <TableCell>{hhmm(f.sta)}</TableCell>
+                  <TableCell><Input key={f.eta} aria-label={`ETA for ${f.flight_no}`} data-tour="eta" type="time" defaultValue={hhmm(f.eta)} disabled={f.on_block != null}
+                    onChange={(e) => e.target.value && api.updateFlight(f.id, hhmmOn(f.sta, e.target.value), f.stand).then(refresh).catch((x) => setMsg(errText(x)))} /></TableCell>
+                  <TableCell>{hhmm(f.std)}</TableCell><TableCell>{f.pax_adult + f.pax_child + f.pax_infant}</TableCell><TableCell>{f.bags}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
-      </section>}
+      </Card>}
 
       <div className="grid2">
-        {section === "acdm" && <section className="card">
+        {section === "acdm" && <Card className="card">
           <h2>A-CDM portal log (simulated)</h2>
           <div className="scroll tall">
-            <table>
-              <thead><tr><th>Sent</th><th>Flight</th><th>TOBT</th><th>TSAT</th><th>Source</th><th>Lost</th><th>As-Is</th></tr></thead>
-              <tbody>
+            <Table>
+              <TableHeader><TableRow><TableHeaderCell>Sent</TableHeaderCell><TableHeaderCell>Flight</TableHeaderCell><TableHeaderCell>TOBT</TableHeaderCell><TableHeaderCell>TSAT</TableHeaderCell><TableHeaderCell>Source</TableHeaderCell><TableHeaderCell>Lost</TableHeaderCell><TableHeaderCell>As-Is</TableHeaderCell></TableRow></TableHeader>
+              <TableBody>
                 {log.map((e) => (
-                  <tr key={e.id}>
-                    <td>{hhmm(e.at)}</td><td>{e.flight_no}</td>
-                    <td>{e.old_tobt ? `${hhmm(e.old_tobt)} → ` : ""}{hhmm(e.tobt)}</td><td>{hhmm(e.tsat)}</td>
-                    <td>{e.source}</td><td className={e.slot_lost ? "alert" : ""}>{e.slot_lost ? "yes" : "no"}</td>
-                    <td className={asIsLost(e) ? "alert" : ""}>{asIsLost(e) ? "yes" : "no"}</td>
-                  </tr>
+                  <TableRow key={e.id}>
+                    <TableCell>{hhmm(e.at)}</TableCell><TableCell>{e.flight_no}</TableCell>
+                    <TableCell>{e.old_tobt ? `${hhmm(e.old_tobt)} → ` : ""}{hhmm(e.tobt)}</TableCell><TableCell>{hhmm(e.tsat)}</TableCell>
+                    <TableCell>{e.source}</TableCell><TableCell><Badge appearance="tint" color={e.slot_lost ? "danger" : "subtle"}>{e.slot_lost ? "yes" : "no"}</Badge></TableCell>
+                    <TableCell><Badge appearance="tint" color={asIsLost(e) ? "danger" : "subtle"}>{asIsLost(e) ? "yes" : "no"}</Badge></TableCell>
+                  </TableRow>
                 ))}
-                {log.length === 0 && <tr><td colSpan={7} className="hint">No TOBT sent yet.</td></tr>}
-              </tbody>
-            </table>
+                {log.length === 0 && <TableRow><TableCell colSpan={7} className="hint">No TOBT sent yet.</TableCell></TableRow>}
+              </TableBody>
+            </Table>
           </div>
-        </section>}
+        </Card>}
 
-        {section === "msgs" && <section className="card">
+        {section === "msgs" && <Card className="card">
           <h2>IATA message outbox</h2>
           {outbox.length === 0 ? <p className="hint">No messages yet.</p> : (
-            <div className="msgs scroll tall">{outbox.map((m) => <div key={m.id}><b>{m.type}</b> · {m.flight_no} · {hhmm(m.created_at)}<pre>{m.body}</pre></div>)}</div>
+            <div className="msgs scroll tall">{outbox.map((m) => <Card key={m.id} appearance="outline"><b>{m.type} · {m.flight_no} · {hhmm(m.created_at)}</b><pre>{m.body}</pre></Card>)}</div>
           )}
-        </section>}
+        </Card>}
       </div>
 
-      {section === "delays" && <section className="card">
+      {section === "delays" && <Card className="card">
         <h2>Delay report</h2>
         {!report?.flights ? <p className="hint">No delayed departures recorded yet.</p> : (
           <>
             <p className="hint">{report.flights} flight(s), {report.minutes} min</p>
             <div className="reports">
               {([["By IATA code", report.byCode, codeLabel], ["By route", report.byRoute, String], ["By overrunning task", report.byTask, taskLabel]] as const).map(([title, rows, label]) => (
-                <table key={title}>
-                  <thead><tr><th>{title}</th><th>Flights</th><th>Min</th></tr></thead>
-                  <tbody>{rows.map((r) => <tr key={r.key}><td>{label(r.key)}</td><td>{r.flights}</td><td>{r.minutes}</td></tr>)}</tbody>
-                </table>
+                <Table key={title}>
+                  <TableHeader><TableRow><TableHeaderCell>{title}</TableHeaderCell><TableHeaderCell>Flights</TableHeaderCell><TableHeaderCell>Min</TableHeaderCell></TableRow></TableHeader>
+                  <TableBody>{rows.map((r) => <TableRow key={r.key}><TableCell>{label(r.key)}</TableCell><TableCell>{r.flights}</TableCell><TableCell>{r.minutes}</TableCell></TableRow>)}</TableBody>
+                </Table>
               ))}
             </div>
           </>
         )}
-      </section>}
+      </Card>}
       </div>
     </div>
   );

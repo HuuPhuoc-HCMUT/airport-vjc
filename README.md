@@ -11,7 +11,7 @@ pnpm test                 # logic + server tests (no database needed)
 pnpm tauri dev            # optional desktop window around the same web app (needs Rust)
 ```
 
-Needs Node 22 and Docker. The browser never talks to the database: it calls `/api/<name>` on the Node server (`server/`), which checks the session and role, runs the SQL and the TOBT engine. Sessions are bearer tokens (`Authorization` header, token kept in `localStorage`, only its SHA-256 in the `sessions` table), so the web app and the API can live on different sites.
+Needs Node 22 and Docker. The browser never talks to the database: it calls `/api/<name>` on the Node server (`server/`), which checks the session and role, runs the SQL and the TOBT engine. Sessions are bearer tokens (`Authorization` header, token kept in tab-scoped `sessionStorage`, only its SHA-256 in the `sessions` table), so the web app and the API can live on different sites.
 
 ## Database settings
 
@@ -24,7 +24,7 @@ Environment variables read by the server (defaults match `docker-compose.yml`):
 | `TURNSYNC_DB_USER` / `TURNSYNC_DB_PASSWORD` | `postgres` / `TurnSync_Dev1!` (dev only: change it anywhere real) |
 | `TURNSYNC_DB_NAME` | `turnsync` |
 
-Schema: `server/migrations/*.sql`, applied in file-name order by `server/sql.ts` (new files are picked up automatically). Add a file for each change; never edit an applied one.
+Schema: `server/migrations/*.sql`, applied in file-name order by `server/sql.ts` (new files are picked up automatically). Add a file for each change; never edit an applied one. The ERD mapping, backfill assumptions, and compatibility limitations are documented in [docs/ERD_MIGRATION.md](docs/ERD_MIGRATION.md). A sanitized operational demo snapshot and restore instructions are available in [database/README.md](database/README.md).
 
 ## Deploy (Firebase Hosting + Render + Supabase)
 

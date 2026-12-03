@@ -1,3 +1,5 @@
+import { ErrorNotice } from "./widgets";
+import { Button, Card, Field, Input, MessageBar, MessageBarBody } from "@fluentui/react-components";
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api";
 import type { SessionUser } from "../../server/session";
@@ -45,7 +47,7 @@ export default function AuthPage({ notice, onSignedIn }: { notice: string; onSig
 
   if (!mode && demo)
     return (
-      <div className="auth playground">
+      <Card className="auth playground">
         <h1>TurnSync playground</h1>
         <p>Turn an aircraft around in about 5 minutes. You play all five teams that share one digital turnaround record instead of paper and radio.</p>
         <h3>How it works</h3>
@@ -56,39 +58,39 @@ export default function AuthPage({ notice, onSignedIn }: { notice: string; onSig
         </ul>
         <p className="hint"><b>Your 7 steps:</b> 1 OCC: inbound is late · 2 Turnaround Control: approve new TOBT · 3 Ramp: on-block · 4 Ramp: service the aircraft · 5 Load Control: send loadsheet · 6 Captain: sign · 7 Ramp: push back</p>
         <p className="hint">Demo data only. Others cannot change your flight.</p>
-        {msg && <p className="alert">{msg}</p>}
-        <button className="primary big" disabled={busy} onClick={start}>Start tour</button>
+        {msg && <ErrorNotice>{msg}</ErrorNotice>}
+        <Button appearance="primary" size="large" className="big" disabled={busy} onClick={start}>Start tour</Button>
         {!play && <div className="modes">
-          <button onClick={() => choose("admin")}><ShieldIcon /><b>Admin</b></button>
-          <button onClick={() => choose("staff")}><PlaneIcon /><b>Airport staff</b></button>
+          <Button onClick={() => choose("admin")}><ShieldIcon /><b>Admin</b></Button>
+          <Button onClick={() => choose("staff")}><PlaneIcon /><b>Airport staff</b></Button>
         </div>}
-      </div>
+      </Card>
     );
 
   if (!mode)
     return (
-      <div className="auth">
+      <Card className="auth">
         <h1>Sign in</h1>
-        {msg && <p className="alert">{msg}</p>}
+        {msg && <ErrorNotice>{msg}</ErrorNotice>}
         <div className="modes">
-          <button onClick={() => choose("admin")}><ShieldIcon /><b>Admin</b></button>
-          <button onClick={() => choose("staff")}><PlaneIcon /><b>Airport staff</b></button>
+          <Button onClick={() => choose("admin")}><ShieldIcon /><b>Admin</b></Button>
+          <Button onClick={() => choose("staff")}><PlaneIcon /><b>Airport staff</b></Button>
         </div>
-      </div>
+      </Card>
     );
 
   return (
-    <form className="auth" onSubmit={submit}>
-      <button type="button" className="icon" onClick={() => choose(null)} aria-label="Back" title="Back"><BackIcon /></button>
+    <form onSubmit={submit}><Card className="auth">
+      <Button type="button" appearance="subtle" className="icon" onClick={() => choose(null)} aria-label="Back" title="Back"><BackIcon /></Button>
       <h1>{setup ? "Create the first admin" : mode === "admin" ? "Admin sign in" : "Airport staff sign in"}</h1>
-      {mode === "staff" && users === 0 && <p className="alert">No accounts yet. An admin must sign in first and create staff accounts.</p>}
-      <label>Username<input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} /></label>
-      <label>Password<input type="password" autoComplete={setup ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-      {setup && <label>Repeat password<input type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} /></label>}
-      {msg && <p className="alert">{msg}</p>}
-      <button type="submit" className="primary" disabled={busy || !username || !password || (mode === "staff" && users === 0)}>
+      {mode === "staff" && users === 0 && <MessageBar intent="warning"><MessageBarBody>No accounts yet. An admin must sign in first and create staff accounts.</MessageBarBody></MessageBar>}
+      <Field label="Username"><Input autoFocus autoComplete="username" value={username} onChange={(_, data) => setUsername(data.value)} /></Field>
+      <Field label="Password"><Input type="password" autoComplete={setup ? "new-password" : "current-password"} value={password} onChange={(_, data) => setPassword(data.value)} /></Field>
+      {setup && <Field label="Repeat password"><Input type="password" autoComplete="new-password" value={password2} onChange={(_, data) => setPassword2(data.value)} /></Field>}
+      {msg && <ErrorNotice>{msg}</ErrorNotice>}
+      <Button type="submit" appearance="primary" className="primary" disabled={busy || !username || !password || (mode === "staff" && users === 0)}>
         {setup ? "Create account" : "Sign in"}
-      </button>
-    </form>
+      </Button>
+    </Card></form>
   );
 }

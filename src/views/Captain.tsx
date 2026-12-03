@@ -1,3 +1,7 @@
+import { Avatar, Badge, Card, CardHeader } from "@fluentui/react-components";
+import { ErrorNotice } from "./widgets";
+import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@fluentui/react-components";
+import { Button } from "@fluentui/react-components";
 import { useEffect, useState } from "react";
 import { A321, MASS, type LoadFigures } from "../logic";
 import { api } from "../api";
@@ -28,40 +32,39 @@ export default function Captain({ flights, now, refresh }: ViewProps) {
       note={withLs.length === 0 ? "Waiting for Load Control to send a loadsheet." : undefined}>
       {f && ls && fig && (
         <div className="efb">
-          <section className="card fhead">
-            <div className="top">
-              <span className="plane"><DocIcon /></span>
-              <div><h2>Loadsheet · {title(f)}</h2><small>{f.ac_type} {f.reg} · Stand {f.stand} · STD {hhmm(f.std)} · prepared by Load Control</small></div>
-              <span className="pill info">Edition {ls.version} · issued {hhmm(ls.sent_at)}</span>
-            </div>
-          </section>
+          <Card className="card">
+            <CardHeader image={<Avatar size={40} color="brand" icon={<DocIcon />} aria-hidden="true" />}
+              header={<h2>Loadsheet · {title(f)}</h2>}
+              description={`${f.ac_type} ${f.reg} · Stand ${f.stand} · STD ${hhmm(f.std)} · prepared by Load Control`} />
+            <Badge appearance="tint" color="informative">Edition {ls.version} · issued {hhmm(ls.sent_at)}</Badge>
+          </Card>
           <div className="two efb-grid">
-            <section className="card">
-              <table className="lim">
-                <thead><tr><th>Item</th><th>Value (kg)</th><th>Limit</th></tr></thead>
-                <tbody>
-                  <tr><td>Passengers (A/C/I)</td><td><b>{fig.adult}/{fig.child}/{fig.infant} = {fig.adult + fig.child + fig.infant}</b></td><td>{A321.seats} seats</td></tr>
-                  <tr><td>Baggage (pcs / kg)</td><td><b>{fig.bags} / {kg(fig.bag_kg)}</b></td><td /></tr>
-                  <tr><td>Passenger weight</td><td><b>{kg(fig.adult * MASS.adult + fig.child * MASS.child + fig.infant * MASS.infant)}</b></td><td /></tr>
-                  <tr><td>Zero fuel weight</td><td><b>{kg(ls.zfw)}</b></td><td>max {kg(A321.mzfw)}</td></tr>
-                  <tr><td>Take-off fuel</td><td><b>{kg(fig.fuel_kg)}</b></td><td /></tr>
-                  <tr><td>Take-off weight</td><td><b>{kg(ls.tow)}</b></td><td>max {kg(A321.mtow)}</td></tr>
-                </tbody>
-              </table>
+            <Card className="card">
+              <Table className="lim">
+                <TableHeader><TableRow><TableHeaderCell>Item</TableHeaderCell><TableHeaderCell>Value (kg)</TableHeaderCell><TableHeaderCell>Limit</TableHeaderCell></TableRow></TableHeader>
+                <TableBody>
+                  <TableRow><TableCell>Passengers (A/C/I)</TableCell><TableCell><b>{fig.adult}/{fig.child}/{fig.infant} = {fig.adult + fig.child + fig.infant}</b></TableCell><TableCell>{A321.seats} seats</TableCell></TableRow>
+                  <TableRow><TableCell>Baggage (pcs / kg)</TableCell><TableCell><b>{fig.bags} / {kg(fig.bag_kg)}</b></TableCell><TableCell /></TableRow>
+                  <TableRow><TableCell>Passenger weight</TableCell><TableCell><b>{kg(fig.adult * MASS.adult + fig.child * MASS.child + fig.infant * MASS.infant)}</b></TableCell><TableCell /></TableRow>
+                  <TableRow><TableCell>Zero fuel weight</TableCell><TableCell><b>{kg(ls.zfw)}</b></TableCell><TableCell>max {kg(A321.mzfw)}</TableCell></TableRow>
+                  <TableRow><TableCell>Take-off fuel</TableCell><TableCell><b>{kg(fig.fuel_kg)}</b></TableCell><TableCell /></TableRow>
+                  <TableRow><TableCell>Take-off weight</TableCell><TableCell><b>{kg(ls.tow)}</b></TableCell><TableCell>max {kg(A321.mtow)}</TableCell></TableRow>
+                </TableBody>
+              </Table>
               <footer className="foot"><b className={ok ? "okc" : "bad"}>{ok ? "✓ All limits within envelope" : "Limit exceeded"}</b><small>Passenger and bag counts from DCS (simulated) and the ramp, entered by Load Control</small></footer>
-            </section>
+            </Card>
             <div className="stack">
-              <section className="card">
-                <div className="split2"><h3>NOTOC</h3><span className={`pill ${dg ? "warn" : "ok"}`}>{dg ? "DG item" : "No DG"}</span></div>
+              <Card className="card">
+                <div className="split2"><h3>NOTOC</h3><Badge appearance="tint" color={dg ? "warning" : "success"}>{dg ? "DG item" : "No DG"}</Badge></div>
                 <p>{ls.notoc}</p>
-              </section>
-              <section className="card">
+              </Card>
+              <Card className="card">
                 <h3>Captain acceptance</h3>
                 {ls.status === "sent" ? (
                   <>
                     <p className="hint">Review the figures and NOTOC, then sign. Signing with the account you are signed in as. No paper walk-out to the aircraft.</p>
-                    {err && <p className="alert">{err}</p>}
-                    <button data-tour="sign" className="big blue" onClick={() => api.signLoadsheet(f.id, ls.id).then(refresh).then(() => setErr(""), (e) => setErr(errText(e)))}>Accept &amp; sign edition {ls.version}</button>
+                    {err && <ErrorNotice>{err}</ErrorNotice>}
+                    <Button data-tour="sign" appearance="primary" size="large" className="big" onClick={() => api.signLoadsheet(f.id, ls.id).then(refresh).then(() => setErr(""), (e) => setErr(errText(e)))}>Accept &amp; sign edition {ls.version}</Button>
                   </>
                 ) : (
                   <>
@@ -70,7 +73,7 @@ export default function Captain({ flights, now, refresh }: ViewProps) {
                     <small className="hash">sha256 {ls.sig_hash}</small>
                   </>
                 )}
-              </section>
+              </Card>
             </div>
           </div>
         </div>

@@ -1,3 +1,8 @@
+import { Card, MessageBar, MessageBarBody } from "@fluentui/react-components";
+import { ErrorNotice } from "./widgets";
+import { Field, Input } from "@fluentui/react-components";
+import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@fluentui/react-components";
+import { Button } from "@fluentui/react-components";
 import { useEffect, useState } from "react";
 import { A321, MASS, MIN, calcLoadsheet } from "../logic";
 import type { Flight, Loadsheet } from "../../server/db";
@@ -35,41 +40,41 @@ function Form({ f, refresh }: { f: Flight; refresh: () => Promise<void> }) {
     <>
       <h2>{title(f)} · {f.reg} · STD {hhmm(f.std)}</h2>
       <div className="cols">
-        <div className="card">
+        <Card className="card">
           <h3>Figures</h3>
           <div className="form">
             {FIELDS.map(([k, label]) => (
-              <label key={k}>{label}<input type="number" min={0} value={v[k]} onChange={set(k)} /></label>
+              <Field key={k} label={label}><Input type="number" min={0} value={String(v[k])} onChange={set(k)} /></Field>
             ))}
-            <label>Bag weight kg<input type="number" min={0} placeholder={`auto: bags × ${MASS.bag}`} value={v.bag_kg} onChange={set("bag_kg")} /></label>
-            <label>Take-off fuel kg<input type="number" min={0} value={v.fuel_kg} onChange={set("fuel_kg")} /></label>
-            <label className="wide">NOTOC<input maxLength={500} value={notoc} onChange={(e) => setNotoc(e.target.value)} /></label>
+            <Field label="Bag weight kg"><Input type="number" min={0} placeholder={`auto: bags × ${MASS.bag}`} value={v.bag_kg} onChange={set("bag_kg")} /></Field>
+            <Field label="Take-off fuel kg"><Input type="number" min={0} value={String(v.fuel_kg)} onChange={set("fuel_kg")} /></Field>
+            <Field className="wide" label="NOTOC"><Input maxLength={500} value={notoc} onChange={(e) => setNotoc(e.target.value)} /></Field>
           </div>
-        </div>
-        <div className="card">
+        </Card>
+        <Card className="card">
           <h3>Result</h3>
           <Meter label="ZFW" value={calc.zfw} max={A321.mzfw} />
           <Meter label="TOW" value={calc.tow} max={A321.mtow} />
           <p className="hint">Passengers {calc.pax_kg} kg · seats {Number(v.adult) + Number(v.child)} / {A321.seats}</p>
-          {calc.issues.map((i) => <p key={i} className="alert">{i}</p>)}
-          {live?.status === "signed" && <p className="alert">v{live.version} is signed by {live.signed_by}. Sending a new version voids that signature.</p>}
-          {err && <p className="alert">{err}</p>}
-          <button data-tour="send" className="big go" disabled={!canSend} onClick={send}>Send to captain's EFB</button>
-        </div>
+          {calc.issues.map((i) => <MessageBar key={i} intent="error"><MessageBarBody>{i}</MessageBarBody></MessageBar>)}
+          {live?.status === "signed" && <MessageBar intent="warning"><MessageBarBody>v{live.version} is signed by {live.signed_by}. Sending a new version voids that signature.</MessageBarBody></MessageBar>}
+          {err && <ErrorNotice>{err}</ErrorNotice>}
+          <Button data-tour="send" appearance="primary" size="large" className="big" disabled={!canSend} onClick={send}>Send to captain's EFB</Button>
+        </Card>
       </div>
-      <div className="card">
+      <Card className="card">
         <h3>Versions</h3>
-        <table>
-          <thead><tr><th>Version</th><th>Sent</th><th>ZFW</th><th>TOW</th><th>Status</th></tr></thead>
-          <tbody>
+        <Table>
+          <TableHeader><TableRow><TableHeaderCell>Version</TableHeaderCell><TableHeaderCell>Sent</TableHeaderCell><TableHeaderCell>ZFW</TableHeaderCell><TableHeaderCell>TOW</TableHeaderCell><TableHeaderCell>Status</TableHeaderCell></TableRow></TableHeader>
+          <TableBody>
             {history.map((h) => (
-              <tr key={h.id}><td>v{h.version}</td><td>{hhmm(h.sent_at)}</td><td>{h.zfw}</td><td>{h.tow}</td>
-                <td>{h.status}{h.signed_by ? ` · ${h.signed_by} ${hhmm(h.signed_at!)}` : ""}</td></tr>
+              <TableRow key={h.id}><TableCell>v{h.version}</TableCell><TableCell>{hhmm(h.sent_at)}</TableCell><TableCell>{h.zfw}</TableCell><TableCell>{h.tow}</TableCell>
+                <TableCell>{h.status}{h.signed_by ? ` · ${h.signed_by} ${hhmm(h.signed_at!)}` : ""}</TableCell></TableRow>
             ))}
-            {history.length === 0 && <tr><td colSpan={5} className="hint">No loadsheet sent yet.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+            {history.length === 0 && <TableRow><TableCell colSpan={5} className="hint">No loadsheet sent yet.</TableCell></TableRow>}
+          </TableBody>
+        </Table>
+      </Card>
     </>
   );
 }

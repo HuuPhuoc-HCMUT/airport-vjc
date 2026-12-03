@@ -1,10 +1,18 @@
+import { GanttChart } from "@fluentui/react-charts";
+import { Avatar, Badge, Card, CardHeader, MessageBar, MessageBarActions, MessageBarBody } from "@fluentui/react-components";
+import { ErrorNotice } from "./widgets";
+import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@fluentui/react-components";
+import { Button, Drawer, DrawerBody, DrawerHeader, DrawerHeaderTitle, Tab as FluentTab, TabList, Toolbar, ToolbarButton } from "@fluentui/react-components";
 import { useEffect, useState } from "react";
 import { MIN, STAGES, STANDARD_MIN, TASKS, findConflicts, managedWindows, planReassign, predictTobt, rampEvents, stageOf, taskState, tobtAction, windowAtRisk, type Booking, type Resource } from "../logic";
 import type { AuditEntry, Flight } from "../../server/db";
 import { api } from "../api";
 import { PlaneIcon } from "../icons";
+import { Bot20Regular, Checkmark20Regular, Dismiss24Regular } from "@fluentui/react-icons";
 import Split from "./Split";
-import { errText, fno, hhmm, initials, title, type ViewProps } from "./util";
+import AgentAssistant from "./AgentAssistant";
+import { buildGanttData } from "./ganttData";
+import { errText, fno, hhmm, title, type ViewProps } from "./util";
 
 type Tab = "summary" | "tasks" | "docs";
 
@@ -20,45 +28,19 @@ function risks(f: Flight, now: number) {
 const delta = (f: Flight, now: number) => Math.round((predictTobt(f, now) - f.std) / MIN);
 
 function Gantt({ f, now }: { f: Flight; now: number }) {
-  const base = f.on_block ?? f.eta;
-  const end = Math.max(f.std, predictTobt(f, now)) + 10 * MIN;
-  const pos = (t: number) => `${Math.min(100, Math.max(0, ((t - base) / (end - base)) * 100))}%`;
-  const ticks: number[] = [];
-  const step = Math.ceil((end - base) / (5 * MIN) / 6) * 5 * MIN; // about six labels, on 5-minute marks, so they never overlap on a phone
-  for (let t = Math.ceil(base / step) * step; t <= end; t += step) ticks.push(t);
-  const label: Record<string, string> = { pending: "Planned", running: "In progress", done: "Done", late: "Late" };
+  const data = buildGanttData(f, now);
+  const earliest = Math.min(...data.map((point) => (point.x.start as Date).getTime()));
+  const latest = Math.max(...data.map((point) => (point.x.end as Date).getTime()));
   return (
-    <section className="card">
-      <div className="split2"><h3>Task progress · {f.on_block != null ? `T+${Math.floor((now - f.on_block) / MIN)} min` : "not on-block"}</h3>
-        <small className="legend"><i className="plan" />Plan <i className="act" />Actual <i className="over" />Over plan</small></div>
-      <div className="gantt">
-        <div className="g-row g-head"><span>Task · team</span>
-          <span className="track">{ticks.map((t) => <small key={t} style={{ left: pos(t) }}>{hhmm(t)}</small>)}</span><span>Status</span></div>
-        {TASKS.map((t) => {
-          const m = f.milestones[t.key];
-          const s = taskState(t, f.on_block, now, m);
-          const ps = base + t.start * MIN, pe = base + t.end * MIN;
-          const a0 = m?.started_at, a1 = m?.finished_at ?? (a0 != null ? now : null);
-          const w = (x: number, y: number) => `${Math.max(0, ((y - x) / (end - base)) * 100)}%`;
-          return (
-            <div key={t.key} className="g-row">
-              <span><b>{t.label}</b><small>{t.team} · {hhmm(ps)}–{hhmm(pe)}</small></span>
-              <span className="track">
-                <i className="plan" style={{ left: pos(ps), width: w(ps, pe) }} />
-                {a0 != null && a1 != null && <i className="act" style={{ left: pos(a0), width: w(a0, Math.min(a1, pe)) }} />}
-                {a0 != null && a1 != null && a1 > pe && <i className="over" style={{ left: pos(Math.max(a0, pe)), width: w(Math.max(a0, pe), a1) }} />}
-                {now >= base && now <= end && <i className="now" style={{ left: pos(now) }} />}
-              </span>
-              <span><em className={`st ${s}`}>{label[s]}</em></span>
-            </div>
-          );
-        })}
-      </div>
-    </section>
+    <Card className="card">
+      <div className="split2"><h3 data-agent-task-heading>Task progress · {f.on_block != null ? `T+${Math.floor((now - f.on_block) / MIN)} min` : "not on-block"}</h3><small>Current time {hhmm(now)}</small></div>
+      <GanttChart chartTitle="Turnaround task progress" useUTC={false} data={data} height={Math.max(240, data.length * 30 + 100)} barHeight={16}
+        annotations={now >= earliest && now <= latest ? [{ text: `Now ${hhmm(now)}`, coordinates: { type: "mixed", xCoordinateType: "data", x: new Date(now), yCoordinateType: "relative", y: 0 } }] : []} />
+    </Card>
   );
 }
 
-function Detail({ f, now, refresh, res, book }: { f: Flight; now: number; refresh: () => Promise<void>; res: Resource[]; book: Booking[] } ) {
+function Detail({ f, now, refresh, res, book, openAgent }: { f: Flight; now: number; refresh: () => Promise<void>; res: Resource[]; book: Booking[]; openAgent: () => void } ) {
   const [tab, setTab] = useState<Tab>("summary");
   const [events, setEvents] = useState<AuditEntry[]>([]);
   const [err, setErr] = useState("");
@@ -77,38 +59,38 @@ function Detail({ f, now, refresh, res, book }: { f: Flight; now: number; refres
 
   return (
     <>
-      <div className="toolbar2">
-        <button data-tour="confirm" disabled={!needs} onClick={() => fix(api.confirmTobt(f.id))}>✓ Confirm TOBT{needs ? ` ${hhmm(p)}` : ""}</button>
+      <Toolbar className="toolbar2" aria-label="Turnaround actions">
+        <ToolbarButton icon={<Checkmark20Regular />} data-tour="confirm" disabled={!needs} onClick={() => fix(api.confirmTobt(f.id))}>Confirm TOBT{needs ? ` ${hhmm(p)}` : ""}</ToolbarButton>
+        <ToolbarButton icon={<Bot20Regular />} onClick={openAgent}>TurnSync Agent</ToolbarButton>
         <span className="spacer" />
-        <span className="conn plain"><i />A-CDM simulated</span>
+        <Badge appearance="tint" color="informative">A-CDM simulated</Badge>
         <b className="clock">{new Date(now).toTimeString().slice(0, 8)}</b>
-      </div>
-      {err && <p className="alert">{err}</p>}
-      <section className="card fhead">
-        <div className="top">
-          <span className="plane"><PlaneIcon /></span>
-          <div><h2>{title(f)}</h2><small>Turnaround · {f.ac_type} · Stand {f.stand}</small></div>
-          <dl className="times">
+      </Toolbar>
+      {err && <ErrorNotice>{err}</ErrorNotice>}
+      <Card className="card">
+        <CardHeader image={<Avatar size={40} color="brand" icon={<PlaneIcon />} aria-hidden="true" />}
+          header={<h2>{title(f)}</h2>} description={`Turnaround · ${f.ac_type} · Stand ${f.stand}`} />
+          <dl className="times" data-agent-times>
             <div><dd>{f.on_block ? hhmm(f.on_block) : "—"}</dd><dt>On-block</dt></div>
             <div><dd>{hhmm(f.std)}</dd><dt>STD</dt></div>
             <div><dd>{hhmm(p)}</dd><dt>Predicted TOBT</dt></div>
             <div><dd>{f.tobt ? hhmm(f.tobt) : "—"}</dd><dt>TOBT at A-CDM</dt></div>
           </dl>
+        <div className="stage-summary">
+          <b>Turnaround process</b><small>{f.on_block ? `Active for ${Math.floor((now - f.on_block) / MIN)} min` : "Not on-block yet"}</small>
+          <div className="stage-badges" aria-label="Turnaround stages">{STAGES.map((name, i) => <Badge key={name} appearance="tint" color={i < stage ? "success" : i === stage ? "informative" : "subtle"}>{name} · {i < stage ? "Complete" : i === stage ? "Current" : "Upcoming"}</Badge>)}</div>
         </div>
-        <div className="stages">
-          <div className="lead"><b>Turnaround process</b><small>{f.on_block ? `Active for ${Math.floor((now - f.on_block) / MIN)} min` : "Not on-block yet"}</small></div>
-          <ol>{STAGES.map((s, i) => <li key={s} className={i < stage ? "past" : i === stage ? "now" : ""}><i />{s}</li>)}</ol>
-        </div>
-        <div className="tabs2" role="tablist">
+        <TabList aria-label="Turnaround details" className="tabs2" selectedValue={tab} onTabSelect={(_, data) => setTab(data.value as Tab)}>
           {([["summary", "Summary"], ["tasks", "Tasks & GSE"], ["docs", "Documents"]] as [Tab, string][]).map(([k, l]) =>
-            <button key={k} role="tab" aria-selected={k === tab} className={k === tab ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}
-        </div>
-      </section>
+            <FluentTab key={k} value={k} id={`control-tab-${k}`} aria-controls="control-panel">{l}</FluentTab>)}
+        </TabList>
+      </Card>
 
+      <div id="control-panel" role="tabpanel" aria-labelledby={`control-tab-${tab}`} tabIndex={0}>
       {tab === "summary" && (
         <>
           <div className="two">
-            <section className="card">
+            <Card className="card">
               <h3>TURNAROUND</h3>
               <dl className="kv">
                 <dt>Flight</dt><dd>{title(f)}</dd>
@@ -118,56 +100,57 @@ function Detail({ f, now, refresh, res, book }: { f: Flight; now: number; refres
                 <dt>Fuel truck</dt><dd>{mine.find((r) => r.type === "Fuel truck")?.name ?? "—"}</dd>
                 <dt>Loadsheet</dt><dd>{ls ? `v${ls.version} ${ls.status}` : "none yet"}</dd>
               </dl>
-            </section>
+            </Card>
             <div className="stack">
-              <section className="card">
+              <Card className="card">
                 <div className="split2"><h3>Up next</h3><small>{alerts.length ? `${alerts.length} open action(s)` : "no open actions"}</small></div>
-                <p className="next">{next.label} · plan {hhmm(next.plan)}</p>
-                {alerts.length ? alerts.map((a) => <p key={a} className="warnbox"><b>{a}</b></p>)
+                <MessageBar intent="info"><MessageBarBody>{next.label} · plan {hhmm(next.plan)}</MessageBarBody></MessageBar>
+                {alerts.length ? alerts.map((a) => <MessageBar key={a} intent="warning"><MessageBarBody>{a}</MessageBarBody></MessageBar>)
                   : <p><b>No action needed</b><small>System is sending updates automatically</small>TOBT updates within 5 minutes go to A-CDM without manual re-keying.</p>}
-              </section>
-              <section className="card">
+              </Card>
+              <Card className="card">
                 <div className="split2"><h3>Timeline</h3><small>newest first</small></div>
                 <ul className="tl">
                   {events.map((e) => (
-                    <li key={e.id}><span className="avatar sm">{initials(e.actor)}</span><span><b>{e.actor}</b><small>{e.detail}</small></span><small>{hhmm(e.at)}</small></li>
+                    <li key={e.id}><Avatar name={e.actor} size={28} aria-hidden="true" /><span><b>{e.actor}</b><small>{e.detail}</small></span><small>{hhmm(e.at)}</small></li>
                   ))}
                   {events.length === 0 && <li><small>Nothing recorded yet.</small></li>}
                 </ul>
-              </section>
+              </Card>
             </div>
           </div>
-          <section className="card">
+          <Card className="card">
             <h3>TOBT prediction</h3>
             <div className="ring-row">
-              <div className={`ring ${d <= 0 ? "ok" : d <= 5 ? "warn" : "bad"}`}>{d > 0 ? `+${d}` : d}</div>
+              <Badge appearance="tint" size="extra-large" color={d <= 0 ? "success" : d <= 5 ? "warning" : "danger"}>{d > 0 ? `+${d}` : d} min</Badge>
               <div><b>{d <= 0 ? "On time" : `${d} min late`}</b><small>vs STD {hhmm(f.std)} · min</small><small>{f.tsat ? `TSAT ${hhmm(f.tsat)}` : "TSAT not yet issued"}</small></div>
             </div>
             <p className="hint">▲ {worst}</p>
             <small className="hint">Predicted from live ramp milestones. Changes up to 5 min go to A-CDM automatically.</small>
-          </section>
-          <section className="card">
+          </Card>
+          <Card className="card">
             <h3>Documents</h3>
             <dl className="kv wide">
               <dt>eLoadsheet</dt><dd>{!ls ? "Waiting for final figures" : ls.status === "signed" ? `v${ls.version} signed by ${ls.signed_by}` : `v${ls.version} sent, awaiting captain`}</dd>
               <dt>NOTOC</dt><dd>{ls ? ls.notoc : "—"}</dd>
             </dl>
-          </section>
+          </Card>
           <Gantt f={f} now={now} />
         </>
       )}
       {tab === "tasks" && (
         <>
           <Gantt f={f} now={now} />
-          <section className="card">
+          <Card className="card">
             <h3>Staff &amp; GSE assigned ({mine.length})</h3>
-            <table><thead><tr><th>Kind</th><th>Type</th><th>Name</th></tr></thead>
-              <tbody>{mine.map((r) => <tr key={r.id}><td>{r.kind}</td><td>{r.type}</td><td>{r.name}</td></tr>)}
-                {mine.length === 0 && <tr><td colSpan={3} className="hint">Allocated once the flight is within 90 minutes of STD.</td></tr>}</tbody></table>
-          </section>
+            <Table><TableHeader><TableRow><TableHeaderCell>Kind</TableHeaderCell><TableHeaderCell>Type</TableHeaderCell><TableHeaderCell>Name</TableHeaderCell></TableRow></TableHeader>
+              <TableBody>{mine.map((r) => <TableRow key={r.id}><TableCell>{r.kind}</TableCell><TableCell>{r.type}</TableCell><TableCell>{r.name}</TableCell></TableRow>)}
+                {mine.length === 0 && <TableRow><TableCell colSpan={3} className="hint">Allocated once the flight is within 90 minutes of STD.</TableCell></TableRow>}</TableBody></Table>
+          </Card>
         </>
       )}
       {tab === "docs" && <Docs f={f} />}
+      </div>
     </>
   );
 }
@@ -176,18 +159,27 @@ function Docs({ f }: { f: Flight }) {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof api.listLoadsheets>>>([]);
   useEffect(() => { api.listLoadsheets(f.id).then(setRows).catch(() => {}); }, [f.id, f.loadsheet?.version, f.loadsheet?.status]);
   return (
-    <section className="card">
-      <h3>eLoadsheet versions</h3>
-      <table><thead><tr><th>Version</th><th>Sent</th><th>ZFW</th><th>TOW</th><th>Status</th><th>NOTOC</th></tr></thead>
-        <tbody>{rows.map((h) => <tr key={h.id}><td>v{h.version}</td><td>{hhmm(h.sent_at)}</td><td>{h.zfw}</td><td>{h.tow}</td>
-          <td>{h.status}{h.signed_by ? ` · ${h.signed_by} ${hhmm(h.signed_at!)}` : ""}</td><td>{h.notoc}</td></tr>)}
-          {rows.length === 0 && <tr><td colSpan={6} className="hint">No loadsheet sent yet.</td></tr>}</tbody></table>
-    </section>
+    <Card className="card">
+      <h3 data-agent-doc-heading>eLoadsheet versions</h3>
+      <Table><TableHeader><TableRow><TableHeaderCell>Version</TableHeaderCell><TableHeaderCell>Sent</TableHeaderCell><TableHeaderCell>ZFW</TableHeaderCell><TableHeaderCell>TOW</TableHeaderCell><TableHeaderCell>Status</TableHeaderCell><TableHeaderCell>NOTOC</TableHeaderCell></TableRow></TableHeader>
+        <TableBody>{rows.map((h) => <TableRow key={h.id}><TableCell>v{h.version}</TableCell><TableCell>{hhmm(h.sent_at)}</TableCell><TableCell>{h.zfw}</TableCell><TableCell>{h.tow}</TableCell>
+          <TableCell>{h.status}{h.signed_by ? ` · ${h.signed_by} ${hhmm(h.signed_at!)}` : ""}</TableCell><TableCell>{h.notoc}</TableCell></TableRow>)}
+          {rows.length === 0 && <TableRow><TableCell colSpan={6} className="hint">No loadsheet sent yet.</TableCell></TableRow>}</TableBody></Table>
+    </Card>
   );
 }
 
 export default function Control({ flights, now, refresh }: ViewProps) {
   const [id, setId] = useState<number | null>(null);
+  const [agentOpen, setAgentOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [compact, setCompact] = useState(() => window.matchMedia("(max-width: 1200px)").matches);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1200px)");
+    const update = () => setCompact(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const [res, setRes] = useState<Resource[]>([]);
   const [book, setBook] = useState<Booking[]>([]);
   const [msg, setMsg] = useState("");
@@ -207,25 +199,29 @@ export default function Control({ flights, now, refresh }: ViewProps) {
   return (
     <>
       {(conflicts.length > 0 || msg) && (
-        <div className="conflicts">
-          <div>
-            {[...new Set(conflicts.map((c) => `${no(c.flight_id)} clashes with ${no(c.other_flight_id)}`))].map((k) => <p key={k} className="alert">{k}</p>)}
-            {plan.unresolved.length > 0 && <p className="alert">{plan.unresolved.length} clash(es) have no free resource of the same type.</p>}
+        <MessageBar intent="warning">
+          <MessageBarBody>
+            {[...new Set(conflicts.map((c) => `${no(c.flight_id)} clashes with ${no(c.other_flight_id)}`))].map((k) => <p key={k}>{k}</p>)}
+            {plan.unresolved.length > 0 && <p>{plan.unresolved.length} clash(es) have no free resource of the same type.</p>}
             {msg && <small>{msg}</small>}
-          </div>
-          <button className="primary" disabled={!plan.moves.length} onClick={reassign}>⇄ Re-assign GSE ({plan.moves.length})</button>
-        </div>
+          </MessageBarBody>
+          <MessageBarActions><Button appearance="primary" disabled={!plan.moves.length} onClick={reassign}>⇄ Re-assign GSE ({plan.moves.length})</Button></MessageBarActions>
+        </MessageBar>
       )}
-      <Split
-        title="My turnarounds" items={active} id={f?.id ?? null} onPick={setId} now={now} groups={["At risk", "On track"]}
+      <div className="control-workspace"><Split
+        title="My turnarounds" items={active} id={f?.id ?? null} onPick={setId} now={now} groups={["At risk", "On track"]} search={search} onSearchChange={setSearch}
         card={(x) => {
           const r = risks(x, now), d = delta(x, now), n = rampEvents(x, now).next;
           return { group: r.length ? "At risk" : "On track", sub: r[0] ?? (x.on_block ? `TOBT ${x.tobt ? hhmm(x.tobt) : "—"}` : `ETA ${hhmm(x.eta)}`),
             pill: { text: d > 0 ? `+${d}` : String(d), tone: d > 5 ? "bad" : d > 0 ? "warn" : "ok" }, chip: { text: n.label, time: n.plan } };
         }}
       >
-        {f && <Detail key={f.id} f={f} now={now} refresh={refresh} res={res} book={book} />}
+        {f && <Detail key={f.id} f={f} now={now} refresh={refresh} res={res} book={book} openAgent={() => setAgentOpen(true)} />}
       </Split>
+      <Drawer className="agent-drawer" type={compact ? "overlay" : "inline"} position="end" open={agentOpen} onOpenChange={(_, data) => setAgentOpen(data.open)}>
+        <DrawerHeader><DrawerHeaderTitle action={<Button appearance="subtle" icon={<Dismiss24Regular />} aria-label="Close assistant" onClick={() => setAgentOpen(false)} />}>TurnSync Agent</DrawerHeaderTitle></DrawerHeader>
+        <DrawerBody>{f ? <AgentAssistant flight={f} flights={active} now={now} refresh={refresh} active={agentOpen} setSearch={setSearch} /> : <p>Select a flight to get started.</p>}</DrawerBody>
+      </Drawer></div>
     </>
   );
 }

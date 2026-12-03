@@ -4,6 +4,7 @@ import {
 } from "../src/logic";
 import * as db from "./db";
 import { publishTobt, runEngine } from "./engine";
+import { validateTobtApproval } from "./tobtGuard";
 import { seedDemo } from "./seed";
 import { asSystem, ctx } from "./session";
 
@@ -113,7 +114,13 @@ export const api = {
   },
 
   // ---- Turnaround Control ----
-  async confirmTobt(flightId: number) { const f = await mine(flightId); await publishTobt(f, predictTobt(f, Date.now()), "confirmed"); },
+  async confirmTobt(flightId: number, expectedTobt?: number, expectedCurrentTobt?: number) {
+    const f = await mine(flightId);
+    const tobt = predictTobt(f, Date.now());
+    validateTobtApproval(f.tobt, tobt, expectedTobt, expectedCurrentTobt);
+    await publishTobt(f, tobt, "confirmed");
+    return { tobt };
+  },
   async reassign() {
     const now = Date.now();
     const flights = await db.listFlights();

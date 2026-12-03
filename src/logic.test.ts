@@ -265,3 +265,45 @@ test("tour: each step is read from the guest's own flight, in order, and a depar
   assert.equal(tourStep({ ...f, eta: row.sta, tobt: row.std, on_block: null, milestones: {}, loadsheet: null }), -1); // left without doing the earlier steps
   assert.equal(TOUR.length, 7);
 });
+
+test("Fluent Gantt data preserves planned and overdue task intervals", async () => {
+  const { buildGanttData } = await import("./views/ganttData.ts");
+  const refuel = t("refuel");
+  const label = `${refuel.label} · ${refuel.team}`;
+  const start = ob + refuel.start * MIN;
+  const end = ob + refuel.end * MIN;
+  const f = { eta: ob, on_block: ob, milestones: { refuel: { started_at: start, finished_at: end + 2 * MIN } } };
+  const points = buildGanttData(f, end + 3 * MIN).filter(p => String(p.y).startsWith(label));
+  assert.deepEqual(points.map(p => [p.legend, +(p.x.start as Date), +(p.x.end as Date)]), [
+    ["Plan", start, end], ["Actual", start, end], ["Over plan", end, end + 2 * MIN],
+  ]);
+  assert.match(String(points[0].y), /Done/);
+
+  const running = buildGanttData({ ...f, milestones: { refuel: { started_at: end + MIN, finished_at: null } } }, end + 3 * MIN)
+    .filter(p => String(p.y).startsWith(label));
+  assert.deepEqual(running.map(p => p.legend), ["Plan", "Over plan"]);
+  assert.equal(+(running[1].x.start as Date), end + MIN);
+  assert.equal(+(running[1].x.end as Date), end + 3 * MIN);
+  assert.match(String(running[0].y), /Late/);
+});
+
+test("Fluent Gantt uses ETA before arrival and retains early actual starts", async () => {
+  const { buildGanttData } = await import("./views/ganttData.ts");
+  const refuel = t("refuel");
+  const label = `${refuel.label} · ${refuel.team}`;
+  const eta = ob + 10 * MIN;
+  const inbound = buildGanttData({ eta, on_block: null, milestones: {} }, ob)
+    .filter(p => String(p.y).startsWith(label));
+  assert.equal(inbound.length, 1);
+  assert.equal(+(inbound[0].x.start as Date), eta + refuel.start * MIN);
+  assert.equal(+(inbound[0].x.end as Date), eta + refuel.end * MIN);
+  assert.match(String(inbound[0].y), /Planned/);
+
+  const earlyStart = ob + (refuel.start - 1) * MIN;
+  const earlyEnd = ob + (refuel.end - 1) * MIN;
+  const arrived = buildGanttData({ eta, on_block: ob, milestones: { refuel: { started_at: earlyStart, finished_at: earlyEnd } } }, earlyEnd)
+    .filter(p => String(p.y).startsWith(label));
+  assert.deepEqual(arrived.map(p => [p.legend, +(p.x.start as Date), +(p.x.end as Date)]), [
+    ["Plan", ob + refuel.start * MIN, ob + refuel.end * MIN], ["Actual", earlyStart, earlyEnd],
+  ]);
+});

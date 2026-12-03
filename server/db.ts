@@ -41,8 +41,29 @@ export const flightTimeline = (flightId: number) =>
 // ---- flights and milestones (FR1, FR2) ----
 
 export async function listFlights(): Promise<Flight[]> {
-  const flights = await select<Omit<Flight, "milestones" | "loadsheet">>("SELECT * FROM flights ORDER BY std");
-  const ms = await select<Milestone & { flight_id: number; task: string }>("SELECT * FROM milestones");
+  // The ERD owns the aircraft, departure and turnaround fields. Legacy flights still
+  // hold application-only totals and keys while writes are bridged during migration.
+  const flights = await select<Omit<Flight, "milestones" | "loadsheet">>(`
+    SELECT f.*, leg.flight_no AS flight_no,
+      leg.origin_airport || '-' || leg.destination_airport AS route,
+      a.registration_no AS reg, a.aircraft_type AS ac_type, t.stand_no AS stand,
+      (extract(epoch FROM t.planned_start_time) * 1000)::bigint AS sta,
+      (extract(epoch FROM t.planned_end_time) * 1000)::bigint AS std,
+      (extract(epoch FROM t.estimated_arrival_time) * 1000)::bigint AS eta,
+      (extract(epoch FROM t.actual_on_block_time) * 1000)::bigint AS on_block,
+      (extract(epoch FROM t.actual_off_block_time) * 1000)::bigint AS off_block,
+      (extract(epoch FROM t.current_tobt) * 1000)::bigint AS tobt,
+      (extract(epoch FROM t.tobt_sent_at) * 1000)::bigint AS tobt_sent_at,
+      (extract(epoch FROM t.current_tsat) * 1000)::bigint AS tsat
+    FROM flights f JOIN turnaround t ON t.legacy_flight_id=f.id
+    JOIN flight leg ON leg.flight_id=t.departure_flight_id
+    JOIN aircraft a ON a.aircraft_id=t.aircraft_id ORDER BY t.planned_end_time`);
+  const ms = await select<Milestone & { flight_id: number; task: string }>(`
+    SELECT t.legacy_flight_id AS flight_id, g.task_type AS task,
+      (extract(epoch FROM g.actual_start_time) * 1000)::bigint AS started_at,
+      (extract(epoch FROM g.actual_end_time) * 1000)::bigint AS finished_at
+    FROM ground_task g JOIN turnaround t ON t.turnaround_id=g.turnaround_id
+    WHERE g.actual_start_time IS NOT NULL OR g.actual_end_time IS NOT NULL`);
   const ls = await select<Loadsheet>(
     "SELECT * FROM loadsheets l WHERE version = (SELECT MAX(version) FROM loadsheets WHERE flight_id = l.flight_id)",
   );
@@ -71,21 +92,21 @@ export async function importFlights(rows: FlightRow[]): Promise<number> {
 
 export async function updateFlight(f: Flight, eta: number, stand: string) {
   const actor = requireRole("flight_edit");
-  await execute("UPDATE flights SET eta=$1, stand=$2 WHERE id=$3", [eta, stand, f.id]);
+  await execute("UPDATE turnaround SET estimated_arrival_time=to_timestamp($1::double precision / 1000), stand_no=$2 WHERE legacy_flight_id=$3", [eta, stand, f.id]);
   await audit(actor, "flight_edit", f.id, `${f.flight_no} ETA ${clock(f.eta)}→${clock(eta)}, stand ${f.stand}→${stand}`);
 }
 
 export async function setOnBlock(f: Flight, at: number) {
   const actor = requireRole("milestone");
-  await execute("UPDATE flights SET on_block=$1 WHERE id=$2", [at, f.id]);
+  await execute("UPDATE turnaround SET actual_on_block_time=to_timestamp($1::double precision / 1000) WHERE legacy_flight_id=$2", [at, f.id]);
   await audit(actor, "on_block", f.id, `${f.flight_no} on-block ${clock(at)}`, at);
 }
 
 export async function startTask(f: Flight, task: string, at: number) {
   const actor = requireRole("milestone");
   await execute(
-    `INSERT INTO milestones (flight_id, task, started_at) VALUES ($1,$2,$3)
-     ON CONFLICT (flight_id, task) DO UPDATE SET started_at = COALESCE(milestones.started_at, EXCLUDED.started_at)`,
+    `UPDATE ground_task g SET actual_start_time=COALESCE(g.actual_start_time,to_timestamp($3::double precision / 1000))
+     FROM turnaround t WHERE t.turnaround_id=g.turnaround_id AND t.legacy_flight_id=$1 AND g.task_type=$2`,
     [f.id, task, at],
   );
   await audit(actor, "task_start", f.id, `${f.flight_no} ${label(task)} started ${clock(at)}`, at);
@@ -94,8 +115,9 @@ export async function startTask(f: Flight, task: string, at: number) {
 export async function finishTask(f: Flight, task: string, at: number) {
   const actor = requireRole("milestone");
   await execute(
-    `INSERT INTO milestones (flight_id, task, started_at, finished_at) VALUES ($1,$2,$3,$3)
-     ON CONFLICT (flight_id, task) DO UPDATE SET started_at = COALESCE(milestones.started_at, EXCLUDED.started_at), finished_at = EXCLUDED.finished_at`,
+    `UPDATE ground_task g SET actual_start_time=COALESCE(g.actual_start_time,to_timestamp($3::double precision / 1000)),
+       actual_end_time=to_timestamp($3::double precision / 1000)
+     FROM turnaround t WHERE t.turnaround_id=g.turnaround_id AND t.legacy_flight_id=$1 AND g.task_type=$2`,
     [f.id, task, at],
   );
   await audit(actor, "task_finish", f.id, `${f.flight_no} ${label(task)} finished ${clock(at)}`, at);
@@ -121,12 +143,19 @@ export async function sendTobt(f: Flight, tobt: number, tsat: number, slotLost: 
     'INSERT INTO acdm_log (flight_id, old_tobt, tobt, tsat, slot_lost, source, "at") VALUES ($1,$2,$3,$4,$5,$6,$7)',
     [f.id, f.tobt, tobt, tsat, slotLost, source, at],
   );
-  await execute("UPDATE flights SET tobt=$1, tobt_sent_at=$2, tsat=$3 WHERE id=$4", [tobt, at, tsat, f.id]);
+  await execute(`UPDATE turnaround SET current_tobt=to_timestamp($1::double precision / 1000),
+    tobt_sent_at=to_timestamp($2::double precision / 1000), current_tsat=to_timestamp($3::double precision / 1000)
+    WHERE legacy_flight_id=$4`, [tobt, at, tsat, f.id]);
   await audit(actor, "tobt_sent", f.id, `${f.flight_no} TOBT ${f.tobt ? clock(f.tobt) + "→" : ""}${clock(tobt)} (${source})${slotLost ? ", TSAT slot lost" : ""}`, at);
 }
 
 export const listAcdmLog = () =>
-  select<AcdmEntry>("SELECT l.*, f.flight_no FROM acdm_log l JOIN flights f ON f.id = l.flight_id ORDER BY l.id DESC LIMIT 100");
+  select<AcdmEntry>(`SELECT l.id, leg.flight_no, l.old_tobt,
+    (extract(epoch FROM u.proposed_tobt) * 1000)::bigint AS tobt, l.tsat, l.slot_lost, l.source,
+    (extract(epoch FROM u.sent_at) * 1000)::bigint AS at
+    FROM tobt_update u JOIN acdm_log l ON l.id=u.legacy_acdm_log_id
+    JOIN turnaround t ON t.turnaround_id=u.turnaround_id JOIN flight leg ON leg.flight_id=t.departure_flight_id
+    ORDER BY l.id DESC LIMIT 100`);
 
 // ---- departure, delay codes (FR9) and IATA messages (FR8) ----
 
@@ -150,7 +179,7 @@ export async function recordDeparture(f: Flight, at: number, delay?: Delay) {
       "INSERT INTO messages (flight_id, type, body, created_at) VALUES ($1,$2,$3,$4) ON CONFLICT (flight_id, type) DO NOTHING",
       [f.id, m.type, m.body, at],
     );
-  await execute("UPDATE flights SET off_block=$1 WHERE id=$2", [at, f.id]);
+  await execute("UPDATE turnaround SET actual_off_block_time=to_timestamp($1::double precision / 1000) WHERE legacy_flight_id=$2", [at, f.id]);
   await audit(actor, "off_block", f.id, `${f.flight_no} off-block ${clock(at)}${delay ? `, delay ${delay.code}/${delay.minutes} min` : ""}`, at);
 }
 
@@ -316,6 +345,11 @@ export async function systemStats() {
             (SELECT COUNT(*) FROM loadsheets WHERE status='signed') AS loadsheets_signed, (SELECT COUNT(*) FROM messages) AS messages,
             (SELECT COUNT(*) FROM delays) AS delays, (SELECT COUNT(*) FROM audit_log) AS audit_rows,
             (SELECT COUNT(*) FROM audit_log WHERE action='login_failed') AS failed_logins,
+            (SELECT COUNT(*) FROM aircraft) AS aircraft_records, (SELECT COUNT(*) FROM flight) AS flight_legs,
+            (SELECT COUNT(*) FROM turnaround) AS turnarounds, (SELECT COUNT(*) FROM ground_task) AS ground_tasks,
+            (SELECT COUNT(*) FROM task_event) AS task_events, (SELECT COUNT(*) FROM tobt_update) AS tobt_updates,
+            (SELECT COUNT(*) FROM passenger) AS passengers, (SELECT COUNT(*) FROM baggage) AS baggage_records,
+            (SELECT COUNT(*) FROM crew_member) AS crew_members, (SELECT COUNT(*) FROM meal) AS meals,
             current_setting('server_version') AS sql_version`);
   return r;
 }

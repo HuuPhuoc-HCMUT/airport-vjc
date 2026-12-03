@@ -1,20 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { api, onSignedOut } from "./api";
+import { FluentProvider, webDarkTheme, webLightTheme, Avatar, PresenceBadge, Spinner, Toolbar, ToolbarButton } from "@fluentui/react-components";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { activeToken, api, onSignedOut, signOutAll } from "./api";
 import type { Flight, } from "../server/db";
 import type { SessionUser } from "../server/session";
 import { isGuest, tourFlightNo, type Role } from "./logic";
 import Logo from "./Logo";
 import { LogoutIcon, MoonIcon, SunIcon } from "./icons";
-import Ramp from "./views/Ramp";
-import Control from "./views/Control";
-import Occ from "./views/Occ";
-import LoadControl from "./views/LoadControl";
-import Captain from "./views/Captain";
-import Admin from "./views/Admin";
 import AuthPage from "./views/Auth";
-import Tour from "./views/Tour";
-import { errText, initials } from "./views/util";
+import { ErrorNotice } from "./views/widgets";
+import { errText } from "./views/util";
 import "./App.css";
+
+const Ramp = lazy(() => import("./views/Ramp"));
+const Control = lazy(() => import("./views/Control"));
+const Occ = lazy(() => import("./views/Occ"));
+const LoadControl = lazy(() => import("./views/LoadControl"));
+const Captain = lazy(() => import("./views/Captain"));
+const Admin = lazy(() => import("./views/Admin"));
+const AccountSwitcher = lazy(() => import("./views/AccountSwitcher"));
+const Tour = lazy(() => import("./views/Tour"));
 
 const VIEWS: Record<Role, typeof Ramp> = {
   Ramp, "Turnaround Control": Control, "Load Control": LoadControl, "Captain EFB": Captain, OCC: Occ,
@@ -48,10 +52,12 @@ export default function App() {
   const refresh = useCallback(async () => {
     if (!user || user.kind !== "staff" || inflight.current) return; // a slow server must not pile up ticks
     inflight.current = true;
+    const requestedToken = activeToken();
     try {
       const r = await api.poll();
+      if (activeToken() !== requestedToken) return;
       setFlights(r.flights); setNow(r.now); setError(""); setOnline(true);
-    } catch (e) { if (e !== "Please sign in.") { setError(errText(e)); setOnline(false); } } // a lost session is handled by onSignedOut
+    } catch (e) { if (activeToken() === requestedToken && e !== "Please sign in.") { setError(errText(e)); setOnline(false); } } // a lost session is handled by onSignedOut
     finally { inflight.current = false; }
   }, [user]);
 
@@ -76,26 +82,31 @@ export default function App() {
   const area = user ? AREA[user.kind === "admin" ? "Admin" : user.role!] : "";
 
   return (
-    <>
+    <FluentProvider theme={theme === "dark" ? webDarkTheme : webLightTheme} className="app-provider">
       <header className="topbar">
         <Logo size={28} />
         {area && <span className="area">{area}</span>}
         <span className="spacer" />
-        {user?.kind === "staff" && <button className={`conn ${online ? "" : "off"}`} onClick={refresh} title="Sync now"><i />{online ? "Online" : "Offline"}</button>}
-        <button className="icon" onClick={() => setTheme(next)} aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`}>
+        <Toolbar className="top-actions" aria-label="Application controls">
+        {user?.kind === "staff" && <ToolbarButton appearance="subtle" icon={<PresenceBadge status={online ? "available" : "offline"} aria-hidden="true" />} onClick={refresh} title="Sync now">{online ? "Online" : "Offline"}</ToolbarButton>}
+        <ToolbarButton appearance="subtle" className="icon" onClick={() => setTheme(next)} aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`}>
           {theme === "dark" ? <SunIcon /> : <MoonIcon />}
-        </button>
+        </ToolbarButton>
+        {user && !guest && <Suspense fallback={null}><AccountSwitcher user={user} onSwitch={(nextUser) => { setFlights([]); setError(""); setNotice(""); setOnline(true); setUser(nextUser); }} /></Suspense>}
         {user && <span className="who"><b>{user.username}</b><small>{user.kind === "admin" ? "Admin" : user.role}</small></span>}
-        {user && <span className="avatar" aria-hidden="true">{initials(user.username)}</span>}
-        {user && <button className="icon" onClick={() => { api.logout().catch(() => {}); signOut(); }} aria-label="Sign out" title="Sign out"><LogoutIcon /></button>}
+        {user && <Avatar name={user.username} size={28} aria-hidden="true" />}
+        {user && <ToolbarButton appearance="subtle" className="icon" onClick={() => { signOutAll().catch(() => {}); signOut(); }} aria-label="Sign out" title="Sign out"><LogoutIcon /></ToolbarButton>}
+        </Toolbar>
       </header>
-      {error && <p className="alert banner">{error}</p>}
+      {error && <ErrorNotice>{error}</ErrorNotice>}
       <main>
-        {!ready ? null : !user ? <AuthPage notice={notice} onSignedIn={(u) => { setUser(u); setNotice(""); }} />
-          : user.kind === "admin" ? <Admin />
-          : View ? <View flights={shown} now={now} refresh={refresh} /> : <p className="alert">This account has no role.</p>}
+        <Suspense fallback={<Spinner label="Loading view" />}>
+          {!ready ? <Spinner label="Loading session" /> : !user ? <AuthPage notice={notice} onSignedIn={(u) => { setUser(u); setNotice(""); }} />
+            : user.kind === "admin" ? <Admin />
+            : View ? <View flights={shown} now={now} refresh={refresh} /> : <ErrorNotice>This account has no role.</ErrorNotice>}
+        </Suspense>
       </main>
-      {guest && <Tour user={user!} flight={own} now={now} refresh={refresh} onUser={setUser} onNew={newTour} />}
-    </>
+      {guest && <Suspense fallback={null}><Tour user={user!} flight={own} now={now} refresh={refresh} onUser={setUser} onNew={newTour} /></Suspense>}
+    </FluentProvider>
   );
 }

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TurnSync · Autonomous Assistant</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-icon">✈</span><span>VJ <b>TurnSync</b><small>GROUND OPERATIONS</small></span></div>
+      <div class="workspace"><span class="airport">SGN</span><span>Tân Sơn Nhất<small>Operations workspace</small></span><span class="chevron">⌄</span></div>
+      <div class="nav-label">ĐIỀU HÀNH</div>
+      <button class="nav active">▦ <span>Tổng quan</span></button>
+      <button class="nav">◷ <span>Chuyến bay</span></button>
+      <button class="nav">⇄ <span>Điều phối vòng quay</span></button>
+      <button class="nav">▤ <span>Báo cáo</span></button>
+      <div class="sidebar-bottom"><span class="avatar">NT</span><span>Nguyễn Minh Tuấn<small>Điều hành OCC</small></span><span class="chevron">⌄</span></div>
+    </aside>
+    <main>
+      <header><div class="breadcrumbs">VJ TurnSync <span>/</span> Điều hành <span>/</span> <strong>Tổng quan</strong></div><div class="header-right"><span class="live"><i></i> Hệ thống trực tuyến</span><span class="header-icon">☼</span><span class="avatar small">NT</span></div></header>
+      <section class="content">
+        <div class="page-heading"><div><p class="eyebrow">TRUNG TÂM ĐIỀU HÀNH · SGN</p><h1>Tổng quan chuyến bay</h1><p class="subtitle">Theo dõi hoạt động và tiến độ phục vụ chuyến bay.</p></div><button id="start" class="assistant-button"><span>✦</span> Trợ lý tự động <span class="arrow">↗</span></button></div>
+        <div class="stats"><article><p>CHUYẾN BAY HÔM NAY <span>↗</span></p><strong>24</strong><small>Chuyến bay đang theo dõi</small></article><article><p>ĐANG PHỤC VỤ <span>◷</span></p><strong>08</strong><small>Trên sân đỗ</small></article><article><p>CẦN CHÚ Ý <span>!</span></p><strong>03</strong><small>Chuyến bay có cảnh báo</small></article><article><p>ĐÚNG GIỜ <span>✓</span></p><strong>92<span class="percent">%</span></strong><small>Hiệu suất hôm nay</small></article></div>
+        <div class="section-heading"><div><h2>Chuyến bay đang hoạt động</h2><p>Cập nhật tình trạng khai thác tại sân bay</p></div><span class="updated"><i></i> Vừa cập nhật</span></div>
+        <div class="table-card"><div class="table-toolbar"><div><b>Danh sách chuyến bay</b><span class="count" id="count">6 chuyến bay</span></div><div class="toolbar-actions"><label class="search">⌕ <input id="search" placeholder="Tìm số hiệu chuyến bay" /></label><button id="filter" class="filter">☷ &nbsp; Tất cả trạng thái <span>⌄</span></button></div></div><div class="table-wrap"><table><thead><tr><th>CHUYẾN BAY</th><th>HÀNH TRÌNH</th><th>TÀU BAY</th><th>GIỜ DỰ KIẾN</th><th>SÂN ĐỖ</th><th>TRẠNG THÁI</th><th></th></tr></thead><tbody id="flights"></tbody></table></div><div class="table-footer">Hiển thị các chuyến bay đang theo dõi <span>Trang 1 / 1 &nbsp; ‹ &nbsp; ›</span></div></div>
+        <p class="footnote">VJ TurnSync <span>•</span> Airport operations platform</p>
+      </section>
+    </main>
+  </div>
+  <div id="overlay" class="overlay" hidden><div class="overlay-border"></div><div class="focus" id="focus"><span id="focus-number">1</span></div><div class="cursor" id="cursor"><svg viewBox="0 0 48 52" aria-hidden="true"><defs><linearGradient id="cursor-gradient"><stop stop-color="#9252ff"/><stop offset="1" stop-color="#4386ff"/></linearGradient></defs><path d="M6 4 L40 17 Q44 19 40 22 L32 27 L40 36 Q42 39 39 42 L35 46 Q32 49 29 46 L21 37 L15 44 Q12 47 10 43 Z" fill="white" stroke="url(#cursor-gradient)" stroke-width="4" stroke-linejoin="round"/></svg></div></div>
+  <div class="agent-bar" id="agent-bar" hidden role="status" aria-live="polite"><span class="agent-dot"></span><span class="agent-message" id="agent-message">Đang suy nghĩ...</span><button id="details-toggle" aria-label="Mở chi tiết" aria-expanded="false">⌄</button><button id="stop" class="stop" aria-label="Dừng trợ lý"><span></span></button><div class="agent-details" id="details" hidden><div class="details-title">HOẠT ĐỘNG CỦA TRỢ LÝ</div><p id="detail-text">Đang quan sát giao diện và chuẩn bị thao tác.</p></div></div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

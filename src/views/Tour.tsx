@@ -1,3 +1,5 @@
+import { ErrorNotice } from "./widgets";
+import { Accordion, AccordionItem, AccordionHeader, AccordionPanel, Button, Card, Field, Popover, PopoverSurface, ProgressBar, Select } from "@fluentui/react-components";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { Flight } from "../../server/db";
@@ -85,35 +87,21 @@ const TEXT: Text[] = [
   },
 ];
 
-// Blue pulsing frame plus a "Tap …" bubble on the thing to press, scrolled into view once per target.
-// The poll re-renders the screen every second, so this runs after every render; scrolling only moves the bubble.
-function useHighlight(targets: [string, string][], tip: React.RefObject<HTMLDivElement | null>) {
+// Highlight the current action and anchor a Fluent popover to it.
+function useHighlight(targets: [string, string][]) {
   const last = useRef<Element | null>(null);
+  const [target, setTarget] = useState<{ element: HTMLElement; label: string } | null>(null);
   useEffect(() => {
-    const hit = targets.map(([w, label]) => [document.querySelector(`[data-tour~="${w}"]`), label] as const).find(([el]) => el);
-    const el = hit?.[0] ?? null;
-    document.querySelectorAll(".tour-hl").forEach((x) => x !== el && x.classList.remove("tour-hl"));
-    el?.classList.add("tour-hl");
-    if (el && el !== last.current) el.scrollIntoView({ block: "center", behavior: "smooth" });
-    last.current = el;
-    const t = tip.current;
-    const place = () => {
-      if (!t) return;
-      if (!el) { t.style.display = "none"; return; }
-      t.textContent = hit![1];
-      t.style.display = "block";
-      const r = el.getBoundingClientRect();
-      const above = r.top > t.offsetHeight + 60; // keep clear of the top bar
-      t.classList.toggle("below", !above);
-      t.style.top = `${above ? r.top - t.offsetHeight - 12 : r.bottom + 12}px`;
-      t.style.left = `${Math.max(8, Math.min(innerWidth - t.offsetWidth - 8, r.left + r.width / 2 - t.offsetWidth / 2))}px`;
-    };
-    place();
-    addEventListener("scroll", place, true);
-    addEventListener("resize", place);
-    return () => { removeEventListener("scroll", place, true); removeEventListener("resize", place); };
+    const hit = targets.map(([word, label]) => [document.querySelector<HTMLElement>(`[data-tour~="${word}"]`), label] as const).find(([element]) => element);
+    const element = hit?.[0] ?? null;
+    document.querySelectorAll(".tour-hl").forEach((item) => item !== element && item.classList.remove("tour-hl"));
+    element?.classList.add("tour-hl");
+    if (element && element !== last.current) element.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    last.current = element;
+    setTarget((previous) => previous?.element === element && previous?.label === hit?.[1] ? previous : element ? { element, label: hit![1] } : null);
   });
-  useEffect(() => () => { document.querySelectorAll(".tour-hl").forEach((x) => x.classList.remove("tour-hl")); }, []);
+  useEffect(() => () => { document.querySelectorAll(".tour-hl").forEach((item) => item.classList.remove("tour-hl")); }, []);
+  return target;
 }
 
 export default function Tour({ user, flight, now, refresh, onUser, onNew }: {
@@ -125,10 +113,9 @@ export default function Tour({ user, flight, now, refresh, onUser, onNew }: {
   const step = flight ? tourStep(flight) : 0;
   const done = flight != null && step < 0;
   const text = TEXT[Math.max(step, 0)];
-  const tip = useRef<HTMLDivElement>(null);
   // Wrong team for this step: point at the switch button, not at the other team's screen.
   const wrongRole = !done && flight != null && user.role !== TOUR[step].role;
-  useHighlight(done || !flight ? [] : wrongRole ? [["switch", "Tap to switch team"]] : text.target, tip);
+  const target = useHighlight(done || !flight ? [] : wrongRole ? [["switch", "Tap to switch team"]] : text.target);
   if (!flight) return null; // the flight arrives with the first poll
 
   const go = (p: Promise<unknown>) => p.then(() => setErr(""), (e) => setErr(errText(e)));
@@ -137,20 +124,20 @@ export default function Tour({ user, flight, now, refresh, onUser, onNew }: {
 
   return (
     <>
-    <div ref={tip} className="tourtip" aria-hidden="true" />
-    <aside className={`tour ${open ? "" : "shut"}`} aria-label="Playground guide">
-      <button className="tourhead" onClick={() => setOpen(!open)} aria-expanded={open}>
+    {target && <Popover open withArrow appearance="brand" unstable_disableAutoFocus positioning={{ target: target.element, position: "above", align: "center", offset: 12 }}><PopoverSurface aria-hidden="true" style={{ pointerEvents: "none" }}>{target.label}</PopoverSurface></Popover>}
+    <Card className={`tour ${open ? "" : "shut"}`} role="complementary" aria-label="Playground guide">
+      <Button className="tourhead" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span><b>{fno(flight)}</b> · {done ? "Complete" : `Step ${step + 1} of ${TOUR.length}`}</span>
-        <span className="dots" aria-hidden="true">{TOUR.map((s, i) => <i key={i} className={s.done(flight) ? "on" : i === step ? "cur" : ""} />)}</span>
+        <ProgressBar aria-label="Tour progress" value={done ? 1 : step / TOUR.length} />
         <span>{open ? "⌄" : "⌃"}</span>
-      </button>
+      </Button>
       {open && (
         <div className="tourbody">
           {done ? (
             <>
               <h3>Turnaround complete in {Math.round((flight.off_block! - (flight.sta - 5 * MIN)) / MIN)} min</h3>
               <p>The as-is process needed paper forms, radio calls and 5–10 min of TOBT lag. Here every team worked on one shared record.</p>
-              <button className="primary" onClick={() => go(onNew())}>New tour</button>
+              <Button appearance="primary" className="primary" onClick={() => go(onNew())}>New tour</Button>
             </>
           ) : (
             <>
@@ -158,25 +145,25 @@ export default function Tour({ user, flight, now, refresh, onUser, onNew }: {
               <h3>{step + 1}. {text.title}</h3>
               <ol>{text.steps(flight, now).map((s, i) => <li key={i}>{s}</li>)}</ol>
               {step === 0 && user.role === "OCC" && (
-                <button className="primary" onClick={() => go(api.updateFlight(flight.id, flight.sta + TOUR_LATE_MIN * MIN, flight.stand).then(refresh))}>
+                <Button appearance="primary" className="primary" onClick={() => go(api.updateFlight(flight.id, flight.sta + TOUR_LATE_MIN * MIN, flight.stand).then(refresh))}>
                   Set ETA +{TOUR_LATE_MIN} min
-                </button>
+                </Button>
               )}
               <p className="why"><b>Why it matters:</b> {text.why}</p>
-              {user.role !== need && <button data-tour="switch" className="primary" onClick={() => role(need!)}>Switch to {need}</button>}
+              {user.role !== need && <Button data-tour="switch" appearance="primary" className="primary" onClick={() => role(need!)}>Switch to {need}</Button>}
             </>
           )}
-          {err && <p className="alert">{err}</p>}
-          <details>
-            <summary>All steps</summary>
+          {err && <ErrorNotice>{err}</ErrorNotice>}
+          <Accordion collapsible><AccordionItem value="steps">
+            <AccordionHeader>All steps</AccordionHeader><AccordionPanel>
             <ul className="steps">{TOUR.map((s, i) => <li key={i} className={s.done(flight) ? "done" : ""}>{s.done(flight) ? "✓" : i + 1} · {s.role} · {TEXT[i].title}</li>)}</ul>
-            <label>Explore as…
-              <select value={user.role ?? ""} onChange={(e) => role(e.target.value as Role)}>{ROLES.map((r) => <option key={r}>{r}</option>)}</select>
-            </label>
-          </details>
+            <Field label="Explore as…">
+              <Select value={user.role ?? ""} onChange={(e) => role(e.target.value as Role)}>{ROLES.map((r) => <option key={r}>{r}</option>)}</Select>
+            </Field>
+          </AccordionPanel></AccordionItem></Accordion>
         </div>
       )}
-    </aside>
+    </Card>
     </>
   );
 }
