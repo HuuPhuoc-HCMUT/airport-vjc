@@ -126,6 +126,14 @@ const TAIL = ["final_checks", "pushback_prep"]; // can only start once all other
 
 export type TobtInput = { std: number; eta: number; on_block: number | null; milestones: Record<string, Milestone> };
 
+export function turnaroundProgress(milestones: Record<string, Milestone>) {
+  return {
+    completed: TASKS.filter((task) => milestones[task.key]?.finished_at != null),
+    running: TASKS.filter((task) => milestones[task.key]?.started_at != null && milestones[task.key]?.finished_at == null),
+    pending: TASKS.filter((task) => milestones[task.key]?.started_at == null && milestones[task.key]?.finished_at == null),
+  };
+}
+
 // Projects when the last task will end if work continues as planned. Never earlier than STD.
 export function projectedEnd(f: TobtInput, now: number): number {
   if (f.on_block == null) return f.eta + STANDARD_MIN * MIN; // inbound: a late ETA squeezes the window

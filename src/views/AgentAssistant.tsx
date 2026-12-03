@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Badge, Button, Field, Input, MessageBar, MessageBarBody, Portal, Spinner, Textarea, Tooltip } from "@fluentui/react-components";
 import { Bot20Regular, Camera20Regular, Checkmark20Regular, ChevronDown20Regular, ChevronUp20Regular, Cursor32Filled, Dismiss20Regular, Send20Regular, Stop20Regular } from "@fluentui/react-icons";
 import type { Flight } from "../../server/db";
-import { TASKS, briefingIssues, predictTobt, rampEvents, taskState, tobtAction, windowAtRisk, type TurnaroundBriefing } from "../logic";
+import { TASKS, briefingIssues, predictTobt, rampEvents, taskState, tobtAction, turnaroundProgress, windowAtRisk, type TurnaroundBriefing } from "../logic";
 import { api } from "../api";
 import { errText, fno, hhmm } from "./util";
 import { cursorPoint, cursorTravelDuration, matchFlights, mentionedFlight, verticalScrollOffset, type CursorPoint } from "./agentMotion";
@@ -199,11 +199,16 @@ export default function AgentAssistant({ flight, flights, now, refresh, active, 
       }
       if ((!mentioned || matches.length === 1) && /toan dien|tong the|comprehensive|full review|end.to.end|tobt|gio khoi hanh|gio cat canh|kiem tra|nguy co|tre|phan tich|xu ly|check|risk|delay|tom tat|tien do|trang thai|summary|summarize|status|progress/.test(normalized)) await animate(controller.signal, comprehensive);
       if (!controller.signal.aborted) {
-        const { flight: current, now: currentTime } = latest.current;
+        const selected = latest.current.flight;
+        const snapshot = comprehensive && (!mentioned || matches.length === 1) ? await api.poll() : null;
+        const current = snapshot ? snapshot.flights.find((candidate) => candidate.id === selected.id) : selected;
+        if (controller.signal.aborted) throw new DOMException("Stopped", "AbortError");
+        if (!current || current.off_block != null) throw new Error("The selected flight is no longer active. Select another flight before reviewing.");
+        const currentTime = snapshot?.now ?? latest.current.now;
         const forecast = predictTobt(current, currentTime);
         const shouldConfirm = current.tobt != null && tobtAction(current.tobt, forecast) === "confirm";
         const late = current.on_block == null ? [] : TASKS.filter((task) => taskState(task, current.on_block, currentTime, current.milestones[task.key]) === "late");
-        const running = TASKS.filter((task) => current.milestones[task.key]?.started_at != null && current.milestones[task.key]?.finished_at == null);
+        const { completed, running, pending } = turnaroundProgress(current.milestones);
         const next = rampEvents(current, currentTime).next;
         const time = `STD ${hhmm(current.std)} · Current TOBT ${current.tobt == null ? "not available" : hhmm(current.tobt)} · predicted ${hhmm(forecast)}.`;
         const risk = late.length ? `Overdue tasks: ${late.map((task) => task.label).join(", ")}.` : current.on_block == null && windowAtRisk(current.eta, current.std) ? "The planned turnaround window may be insufficient." : "No overdue tasks have been detected.";
@@ -231,8 +236,18 @@ export default function AgentAssistant({ flight, flights, now, refresh, active, 
         const report: Message["report"] = supported && (!mentioned || matches.length === 1) ? {
           flightId: current.id,
           title: `${fno(current)} · ${comprehensive ? "Flight review" : /tobt/.test(normalized) ? "TOBT assessment" : /risk|delay|nguy co|tre/.test(normalized) ? "Delay risk" : "Progress update"}`,
-          metrics: [{ label: "STD", value: hhmm(current.std) }, { label: "TOBT", value: current.tobt == null ? "—" : hhmm(current.tobt) }, { label: "Predicted", value: hhmm(forecast) }],
-          sections: [{ title: "Progress", text: risk }, ...(comprehensive ? [{ title: "Documents", text: current.loadsheet ? `eLoadsheet v${current.loadsheet.version} · ${current.loadsheet.status}` : "No eLoadsheet available." }] : []), { title: "Next milestone", text: next.label }, { title: "Recommendation", text: shouldConfirm ? "Review and confirm the revised TOBT." : late.length ? "Contact the team responsible for overdue tasks." : "Monitor upcoming milestones." }],
+          metrics: [{ label: "STD", value: hhmm(current.std) }, { label: "TOBT", value: current.tobt == null ? "—" : hhmm(current.tobt) }, { label: "Predicted", value: hhmm(forecast) }, { label: "Tasks completed", value: `${completed.length} / ${TASKS.length}` }],
+          sections: [
+            { title: "On-block", text: current.on_block == null ? "Not recorded by Ramp." : hhmm(current.on_block) },
+            { title: "Completed", text: completed.length ? completed.map((task) => task.label).join(", ") : "No tasks completed yet." },
+            { title: "In progress", text: running.length ? running.map((task) => task.label).join(", ") : "No tasks currently running." },
+            { title: "Not started", text: pending.length ? pending.map((task) => task.label).join(", ") : "All tasks have been started." },
+            { title: "Delay risk", text: risk },
+            ...(comprehensive ? [{ title: "Documents", text: current.loadsheet ? `eLoadsheet v${current.loadsheet.version} · ${current.loadsheet.status}` : "No eLoadsheet available." }] : []),
+            { title: "Next milestone", text: next.label },
+            { title: "Recommendation", text: shouldConfirm ? "Review and confirm the revised TOBT." : late.length ? "Contact the team responsible for overdue tasks." : "Monitor upcoming milestones." },
+            { title: "Reviewed at", text: `${hhmm(currentTime)}. Snapshot of the selected flight; run another review after new Ramp updates.` },
+          ],
         } : undefined;
         setMessages((currentMessages) => [...currentMessages, { id: Date.now() + 1, author: "agent", text: answer, proposal, report }]);
       }

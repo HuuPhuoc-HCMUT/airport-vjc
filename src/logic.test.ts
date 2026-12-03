@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { briefingIssues, etaChanges } from "./logic.ts";
+import { briefingIssues, etaChanges, turnaroundProgress } from "./logic.ts";
 
 test("briefing draft validates required data, calendar dates and local time", () => {
   const draft = { coordinator: "Nguyen", date: "2026-12-03", time: "10:30", stand: "12", note: "Monitor boarding" };
@@ -26,6 +26,26 @@ test("taskState: pending, running, done, late", () => {
 
 test("tasks end within the 30-minute standard", () => {
   assert.equal(Math.max(...TASKS.map((x) => x.end)), 30);
+});
+
+test("turnaroundProgress follows Ramp start and finish updates without treating overdue work as completed", () => {
+  const initial = turnaroundProgress({});
+  assert.equal(initial.completed.length, 0);
+  assert.equal(initial.running.length, 0);
+  assert.equal(initial.pending.length, TASKS.length);
+  const milestones = {
+    chocks_gpu: { started_at: ob, finished_at: ob + MIN },
+    deboarding: { started_at: ob + 2 * MIN, finished_at: null as number | null },
+    refuel: { started_at: ob + 5 * MIN, finished_at: null as number | null },
+  };
+  const started = turnaroundProgress(milestones);
+  assert.deepEqual(started.completed.map((task) => task.key), ["chocks_gpu"]);
+  assert.deepEqual(started.running.map((task) => task.key), ["deboarding", "refuel"]);
+  assert.equal(started.pending.length, TASKS.length - 3);
+  const finished = turnaroundProgress({ ...milestones, deboarding: { ...milestones.deboarding, finished_at: ob + 12 * MIN } });
+  assert.deepEqual(finished.completed.map((task) => task.key), ["chocks_gpu", "deboarding"]);
+  assert.deepEqual(finished.running.map((task) => task.key), ["refuel"]);
+  assert.deepEqual(turnaroundProgress({ refuel: { started_at: null, finished_at: 0 } }).completed.map((task) => task.key), ["refuel"]);
 });
 
 const day = new Date(2026, 10, 27);
